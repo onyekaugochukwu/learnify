@@ -17,6 +17,7 @@ services:
 
   app:
     build: .
+    image: learnify:latest
     restart: unless-stopped
     env_file: .env
     environment:
@@ -32,6 +33,52 @@ services:
     depends_on:
       db:
         condition: service_healthy
+
+  # Live huddles: WebSocket signalling only (audio and video go directly between browsers).
+  # Route /socket.io/* to it from your reverse proxy (see README), or set REALTIME_PUBLIC_URL.
+  realtime:
+    image: learnify:latest
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      DATABASE_URL: postgres://learnify:${POSTGRES_PASSWORD:-learnify}@db:5432/learnify
+    entrypoint: ["node", "scripts/realtime.js"]
+    ports:
+      - "${REALTIME_PORT:-3001}:3001"
+    depends_on:
+      - app
+
+  # Optional TURN relay for people whose networks block direct calls (offices, some mobile carriers).
+  # Start with:  docker compose --profile huddles up -d   (set TURN_* in .env and open the ports; see README)
+  turn:
+    image: coturn/coturn:4.6
+    profiles: ["huddles"]
+    restart: unless-stopped
+    # A relay needs real UDP ports, so it uses the server's own network.
+    network_mode: host
+    environment:
+      TURN_SECRET: ${TURN_SECRET:-}
+      TURN_EXTERNAL_IP: ${TURN_EXTERNAL_IP:-}
+      TURN_REALM: ${TURN_REALM:-learnify}
+      TURN_PORT: ${TURN_PORT:-3478}
+      TURN_MIN_PORT: ${TURN_MIN_PORT:-49160}
+      TURN_MAX_PORT: ${TURN_MAX_PORT:-49200}
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        [ -n "$$TURN_SECRET" ] || { echo "Set TURN_SECRET in .env"; exit 1; }
+        [ -n "$$TURN_EXTERNAL_IP" ] || { echo "Set TURN_EXTERNAL_IP to the server's public IP in .env"; exit 1; }
+        # Never relay into the server's own private networks.
+        exec turnserver -n --log-file=stdout \
+          --listening-port="$$TURN_PORT" --min-port="$$TURN_MIN_PORT" --max-port="$$TURN_MAX_PORT" \
+          --use-auth-secret --static-auth-secret="$$TURN_SECRET" --realm="$$TURN_REALM" \
+          --external-ip="$$TURN_EXTERNAL_IP" --fingerprint --no-cli --no-tls --no-dtls \
+          --no-multicast-peers --user-quota=12 --total-quota=120 \
+          --denied-peer-ip=0.0.0.0-0.255.255.255 --denied-peer-ip=10.0.0.0-10.255.255.255 \
+          --denied-peer-ip=100.64.0.0-100.127.255.255 --denied-peer-ip=127.0.0.0-127.255.255.255 \
+          --denied-peer-ip=169.254.0.0-169.254.255.255 --denied-peer-ip=172.16.0.0-172.31.255.255 \
+          --denied-peer-ip=192.168.0.0-192.168.255.255 --denied-peer-ip=::1 \
+          --denied-peer-ip=fc00::-fdff:ffff:ffff:ffff:ffff:ffff:ffff:ffff
 
   # Hourly jobs: "your access ends soon" emails, and knowledge-base embeddings that couldn't run straight away.
   maintenance:

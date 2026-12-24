@@ -1,0 +1,57 @@
+/**
+ * Learnify's realtime service: WebSocket signalling for live huddles (and code-alongs later).
+ * Runs beside the Next.js app (docker compose service "realtime", port 3001) and shares its database
+ * and APP_SECRET. Browsers connect with a short-lived pass the app gives them (lib/realtime/token.ts).
+ */
+import { createServer } from "node:http";
+import { drizzle } from "drizzle-orm/node-postgres";
+import { Pool } from "pg";
+import { Server } from "socket.io";
+import * as schema from "../src/db/schema";
+import { verifyRealtimeToken } from "../src/lib/realtime/token";
+import { closeStaleHuddles, registerHuddleEvents } from "./huddles";
+
+const port = Number(process.env.REALTIME_PORT ?? 3001);
+const pool = new Pool({ connectionString: process.env.DATABASE_URL, max: 5 });
+const db = drizzle(pool, { schema });
+
+const origins = [process.env.APP_URL, ...(process.env.REALTIME_ALLOWED_ORIGINS ?? "").split(",")].map((o) => o?.trim().replace(/\/$/, "")).filter(Boolean) as string[];
+
+const http = createServer((req, res) => {
+  if (req.url === "/health") {
+    res.writeHead(200, { "content-type": "application/json" }).end('{"ok":true}');
+    return;
+  }
+  res.writeHead(404).end();
+});
+
+const io = new Server(http, {
+  path: "/socket.io",
+  serveClient: false,
+  maxHttpBufferSize: 1e6,
+  cors: { origin: origins.length ? origins : true, credentials: false },
+});
+
+io.use((socket, next) => {
+  const userId = verifyRealtimeToken(socket.handshake.auth?.token);
+  if (!userId) return next(new Error("unauthorized"));
+  socket.data.userId = userId;
+  next();
+});
+
+io.on("connection", (socket) => {
+  registerHuddleEvents(io, socket, db, socket.data.userId as string);
+});
+
+async function main() {
+  if ((process.env.APP_SECRET ?? "").length < 16) throw new Error("APP_SECRET must be set (the same value as the app's).");
+  await closeStaleHuddles(db);
+  http.listen(port, () => console.log(`[realtime] listening on :${port}`));
+}
+
+main().catch((e) => {
+  console.error("[realtime]", e);
+  process.exit(1);
+});
+
+for (const sig of ["SIGTERM", "SIGINT"] as const) process.on(sig, () => io.close(() => pool.end().then(() => process.exit(0))));

@@ -13,7 +13,8 @@
     "db:seed": "tsx scripts/seed.ts",
     "create-superadmin": "tsx scripts/create-superadmin.ts",
     "test": "tsx --conditions=react-server --test tests/*.test.ts",
-    "build:scripts": "esbuild scripts/migrate.ts scripts/seed.ts scripts/create-superadmin.ts --bundle --platform=node --target=node20 --format=cjs --outdir=dist-scripts --external:pg-native --log-level=warning"
+    "build:scripts": "esbuild scripts/migrate.ts scripts/seed.ts scripts/create-superadmin.ts --bundle --platform=node --target=node20 --format=cjs --external:pg-native --external:bufferutil --external:utf-8-validate --log-level=warning --outdir=dist-scripts && esbuild realtime/server.ts --bundle --platform=node --target=node20 --format=cjs --external:pg-native --external:bufferutil --external:utf-8-validate --log-level=warning --outfile=dist-scripts/realtime.js",
+    "realtime": "tsx realtime/server.ts"
   },
   "engines": {
     "node": ">=20"
@@ -37,6 +38,8 @@
     "react-dom": "^19.3.1",
     "sanitize-html": "^2.19.0",
     "server-only": "^0.0.1",
+    "socket.io": "^4.8.4",
+    "socket.io-client": "^4.8.4",
     "zod": "^4.6.7"
   },
   "devDependencies": {

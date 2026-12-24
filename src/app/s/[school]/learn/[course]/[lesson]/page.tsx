@@ -18,16 +18,18 @@ import { fmtDate, fmtDateTime, relative } from "@/lib/format";
 import { accessState, completedLessonIds, daysLeft, getCourseOutline, getEnrollment } from "@/lib/learning";
 import { renderMarkdown } from "@/lib/markdown";
 import { fileUrl } from "@/lib/storage";
-import { isStaffRole, loadVisibleSchool, schoolPath } from "@/lib/tenancy";
+import { isAdminRole, isStaffRole, loadVisibleSchool, schoolPath } from "@/lib/tenancy";
 import { embedUrl } from "@/lib/video";
 import { TutorPanel } from "@/components/tutor-panel";
+import { HuddleDock } from "@/components/huddle-dock";
+import { huddlesEnabled, liveHuddle, realtimeProps } from "@/lib/huddle/server";
 import { chatHistory, tutorStatus } from "@/lib/ai/tutor";
 import { citationHref, toView } from "@/lib/ai/tutor-view";
 import { markCitations, renderRich } from "@/lib/ai/render";
 import type { Lesson } from "@/db/schema";
 
 type Params = { school: string; course: string; lesson: string };
-type Search = { tab?: string; attempt?: string; error?: string; retake?: string; tutor?: string };
+type Search = { tab?: string; attempt?: string; error?: string; retake?: string; tutor?: string; huddle?: string };
 
 export default async function LessonPage({ params, searchParams }: { params: Promise<Params>; searchParams: Promise<Search> }) {
   const { school: slug, course: cslug, lesson: lessonId } = await params;
@@ -55,6 +57,7 @@ export default async function LessonPage({ params, searchParams }: { params: Pro
   const done = user ? await completedLessonIds(user.id, flat.map((l) => l.id)) : new Set<string>();
   const pctDone = flat.length ? Math.round((done.size / flat.length) * 100) : 0;
   const tutor = user && canParticipate ? await tutorStatus(school.id, user.id) : null;
+  const huddle = user && canParticipate && huddlesEnabled() ? { ...realtimeProps(user), live: !!(await liveHuddle(course.id)), canLead: isAdminRole(role) || (role === "INSTRUCTOR" && course.instructorId === user.id) } : null;
   const tutorHistory = tutor?.enabled ? (await chatHistory(user!.id, course.id)).map((m) => toView(m, slug, cslug)) : [];
   const p = (x = "") => schoolPath(slug, x);
   const lessonHref = (id: string, q = "") => p(`/learn/${cslug}/${id}${q}`);
@@ -75,6 +78,18 @@ export default async function LessonPage({ params, searchParams }: { params: Pro
           )}
           {enrollment && state === "active" && (
             <Badge tone={daysLeft(enrollment.expiresAt) <= 5 ? "amber" : "green"}>{daysLeft(enrollment.expiresAt)} days of access left</Badge>
+          )}
+          {huddle && (
+            <HuddleDock
+              url={huddle.url}
+              token={huddle.token}
+              me={huddle.me}
+              courseId={course.id}
+              lessonId={lesson.id}
+              canLead={huddle.canLead}
+              initialLive={huddle.live}
+              autoJoin={sp.huddle === "1"}
+            />
           )}
           {tutor?.enabled && (
             <TutorPanel

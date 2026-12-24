@@ -563,6 +563,25 @@ export const discussionDrafts = pgTable(
   (t) => [index("discussion_drafts_queue_idx").on(t.schoolId, t.status, t.createdAt)],
 );
 
+/* ───────────── Live huddles ───────────── */
+
+/** A staff-led live session (audio, camera, screen) for a course. The realtime service keeps who is
+ *  in it in memory; this row lets pages show "Live now" and keeps a history of sessions. */
+export const huddles = pgTable(
+  "huddles",
+  {
+    id: id(),
+    schoolId: uuid("school_id").notNull().references(() => schools.id, { onDelete: "cascade" }),
+    courseId: uuid("course_id").notNull().references(() => courses.id, { onDelete: "cascade" }),
+    lessonId: uuid("lesson_id").references(() => lessons.id, { onDelete: "set null" }),
+    startedById: uuid("started_by_id").references(() => users.id, { onDelete: "set null" }),
+    startedAt: ts("started_at").notNull().defaultNow(),
+    endedAt: ts("ended_at"),
+    peakPeople: integer("peak_people").notNull().default(1),
+  },
+  (t) => [index("huddles_live_idx").on(t.courseId, t.endedAt)],
+);
+
 /* ───────────── Relations (for db.query) ───────────── */
 
 export const usersRelations = relations(users, ({ many }) => ({
