@@ -15,6 +15,27 @@
       "when": 1798094733721,
       "tag": "0001_ai_knowledge_base",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1798096036333,
+      "tag": "0002_ai_tutor",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1798097082290,
+      "tag": "0003_ai_drafts",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1798098375455,
+      "tag": "0004_huddles",
+      "breakpoints": true
     }
   ]
 }

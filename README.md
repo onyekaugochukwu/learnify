@@ -48,6 +48,24 @@ Schools sell access however they like (bank transfer, cash, POS). Then they hand
   - A source can be marked **staff only**: it's used for drafted replies but never quoted to students.
   - Admins can share a source with every course in the school.
   - A search box shows exactly which passages the AI would read for a question.
+- **AI tutor** (turned on per school under AI settings):
+  - A private chat in every lesson for students with active access. It answers from that course's knowledge base, with numbered sources linking to the lesson, the PDF page or the web page, and writes maths with KaTeX.
+  - Every answer is labelled as an unchecked AI answer.
+  - **Ask my instructor** sends the question and the AI's answer to the instructor, under **AI review → Tutor questions**. Their reply appears in the student's chat and is emailed.
+  - Limits: answers per student per day, an optional school-wide daily cap to control the bill, and optional web search with its own per-student cap.
+  - Staff can read every tutor chat, and students are told so.
+- **AI-drafted discussion replies** (turned on per school under AI settings):
+  - When a student starts a lesson discussion, the AI drafts a reply from the course material, including staff-only sources such as answer keys.
+  - The draft appears under **AI review** for staff only. A reviewer presses **Review** to claim it, and others see who has it until the claim expires.
+  - The reviewer then either approves it as-is or edited, or rejects it and optionally posts their own answer. **Nothing is posted without approval.**
+  - Approved replies post under the reviewer's name, labelled "Drafted with AI · checked by …", with their sources. Markers for staff-only sources are removed automatically, and the student is emailed.
+
+**Live huddles** (staff-led)
+- A course's instructor or a school admin presses **Start live huddle** in the lesson player, or **Go live** from the course page. They get audio, plus optional camera and screen sharing.
+- Students with active access see **Live huddle · Join** appear in their open lesson straight away, and a **Live now** banner on their dashboard.
+- Calls go directly between browsers, for up to 8 people by default. Calls with more people stay on Zoom, Meet or Zoho.
+- Mute, camera, screen share, a full-window view, Leave, and **End for everyone** for staff.
+- A huddle ends when the last staff member leaves. Huddles aren't recorded.
 
 ## Architecture
 
@@ -61,6 +79,7 @@ Schools sell access however they like (bank transfer, cash, POS). Then they hand
 | Access | Access codes → enrollments with `expiresAt`. Redeeming while still active **adds** the days on top. No payments anywhere |
 | Files | `STORAGE_DRIVER=local` (Docker volume) or `s3` (Cloudflare R2, AWS S3, MinIO). Every file goes through `/api/files/…`, which checks permissions first |
 | Email | Any SMTP server. Without one, emails print to the log |
+| Live huddles | WebRTC mesh in the browser (ported from Accord). A small Socket.IO service (`realtime/`, port 3001) only introduces people; it checks a short-lived pass signed with `APP_SECRET`. Optional coturn relay |
 | AI search | Postgres full-text search + embeddings, fused by reciprocal rank (ported from Accord). The built-in embedding model (bge-small-en-v1.5 on onnxruntime) downloads once (~35 MB) into the `models` volume |
 | Deploy | `docker compose`: app + Postgres + an hourly reminder job |
 
@@ -77,13 +96,20 @@ docker compose exec app node scripts/create-superadmin.js you@example.com "Your"
 
 Open `APP_URL`, sign in, and you'll see **Platform admin** in the header.
 
-**HTTPS.** Put a reverse proxy in front of port 3000. With Caddy the whole config is two lines:
+**HTTPS.** Put a reverse proxy in front of the app (port 3000) and the realtime service (port 3001). Browsers only allow microphones and cameras on HTTPS. With Caddy:
 
 ```
 learn.example.com {
-  reverse_proxy localhost:3000
+  handle /socket.io/* {
+    reverse_proxy localhost:3001
+  }
+  handle {
+    reverse_proxy localhost:3000
+  }
 }
 ```
+
+If you'd rather give the realtime service its own subdomain, set `REALTIME_PUBLIC_URL=https://live.example.com` and proxy that subdomain to port 3001.
 
 Set `APP_URL=https://learn.example.com` so emails and certificate links are correct. Cookies switch to `Secure` automatically when `APP_URL` is https.
 
@@ -115,6 +141,16 @@ Each school admin opens **Admin → AI settings**, picks a chat provider, pastes
 - **Built-in embeddings** are the default in Docker. The model downloads on first use (about 35 MB) and needs about 200 MB of memory. For servers without internet access, put `model_quantized.onnx` and `tokenizer.json` from `Xenova/bge-small-en-v1.5` in a folder and set `EMBED_MODEL_DIR`.
 - **Self-hosted models** (Ollama on the same machine): set `AI_ALLOW_PRIVATE_URLS=true` and use `http://host.docker.internal:11434/v1`. On a shared platform, leave it `false`. That blocks provider URLs and web pages on the server's own network, so a school admin can't make the server call internal services.
 - The `maintenance` container calls `/api/cron/embeddings` hourly, to catch up on passages that couldn't be embedded straight away.
+
+## Live huddles: network notes
+
+Huddle audio and video go directly between browsers; the server only introduces them. That works on most home and mobile networks. Strict networks (offices, some carriers) need a **TURN relay**:
+
+1. In `.env`, set `TURN_SECRET` (`openssl rand -hex 32`), `TURN_EXTERNAL_IP` (the server's public IPv4), and `TURN_URLS` / `STUN_URLS`, as shown in `.env.example`.
+2. Open ports `3478/udp`, `3478/tcp` and `49160-49200/udp`.
+3. Start the relay with `docker compose --profile huddles up -d`.
+
+Each person gets a relay login that lasts 12 hours, made from `TURN_SECRET`, so the secret never reaches a browser. The relay refuses to forward into private network ranges. To check it works, set `HUDDLE_RELAY_ONLY=1` for a while: every call then goes through the relay, and fails if the relay can't be reached.
 
 ## How access codes work
 

@@ -1,3 +1,4 @@
+import "katex/dist/katex.min.css";
 import Link from "next/link";
 import { and, asc, desc, eq, inArray } from "drizzle-orm";
 import { notFound } from "next/navigation";
@@ -17,12 +18,18 @@ import { fmtDate, fmtDateTime, relative } from "@/lib/format";
 import { accessState, completedLessonIds, daysLeft, getCourseOutline, getEnrollment } from "@/lib/learning";
 import { renderMarkdown } from "@/lib/markdown";
 import { fileUrl } from "@/lib/storage";
-import { isStaffRole, loadVisibleSchool, schoolPath } from "@/lib/tenancy";
+import { isAdminRole, isStaffRole, loadVisibleSchool, schoolPath } from "@/lib/tenancy";
 import { embedUrl } from "@/lib/video";
+import { TutorPanel } from "@/components/tutor-panel";
+import { HuddleDock } from "@/components/huddle-dock";
+import { huddlesEnabled, liveHuddle, realtimeProps } from "@/lib/huddle/server";
+import { chatHistory, tutorStatus } from "@/lib/ai/tutor";
+import { citationHref, toView } from "@/lib/ai/tutor-view";
+import { markCitations, renderRich } from "@/lib/ai/render";
 import type { Lesson } from "@/db/schema";
 
 type Params = { school: string; course: string; lesson: string };
-type Search = { tab?: string; attempt?: string; error?: string; retake?: string };
+type Search = { tab?: string; attempt?: string; error?: string; retake?: string; tutor?: string; huddle?: string };
 
 export default async function LessonPage({ params, searchParams }: { params: Promise<Params>; searchParams: Promise<Search> }) {
   const { school: slug, course: cslug, lesson: lessonId } = await params;
@@ -49,6 +56,9 @@ export default async function LessonPage({ params, searchParams }: { params: Pro
   const canParticipate = !!user && (staff || state === "active");
   const done = user ? await completedLessonIds(user.id, flat.map((l) => l.id)) : new Set<string>();
   const pctDone = flat.length ? Math.round((done.size / flat.length) * 100) : 0;
+  const tutor = user && canParticipate ? await tutorStatus(school.id, user.id) : null;
+  const huddle = user && canParticipate && huddlesEnabled() ? { ...realtimeProps(user), live: !!(await liveHuddle(course.id)), canLead: isAdminRole(role) || (role === "INSTRUCTOR" && course.instructorId === user.id) } : null;
+  const tutorHistory = tutor?.enabled ? (await chatHistory(user!.id, course.id)).map((m) => toView(m, slug, cslug)) : [];
   const p = (x = "") => schoolPath(slug, x);
   const lessonHref = (id: string, q = "") => p(`/learn/${cslug}/${id}${q}`);
 
@@ -69,11 +79,34 @@ export default async function LessonPage({ params, searchParams }: { params: Pro
           {enrollment && state === "active" && (
             <Badge tone={daysLeft(enrollment.expiresAt) <= 5 ? "amber" : "green"}>{daysLeft(enrollment.expiresAt)} days of access left</Badge>
           )}
+          {huddle && (
+            <HuddleDock
+              url={huddle.url}
+              token={huddle.token}
+              me={huddle.me}
+              courseId={course.id}
+              lessonId={lesson.id}
+              canLead={huddle.canLead}
+              initialLive={huddle.live}
+              autoJoin={sp.huddle === "1"}
+            />
+          )}
+          {tutor?.enabled && (
+            <TutorPanel
+              courseId={course.id}
+              lessonId={lesson.id}
+              name={tutor.name}
+              initial={tutorHistory}
+              remaining={tutor.remaining}
+              dailyLimit={tutor.dailyLimit}
+              startOpen={sp.tutor === "1"}
+            />
+          )}
           {staff && <LinkButton href={p(`/admin/courses/${course.id}`)} variant="outline" size="sm">Edit course</LinkButton>}
         </div>
       </header>
 
-      <div className="flex flex-wrap">
+      <div className="flex min-h-[calc(100vh-4rem)] flex-wrap">
         <nav aria-label="Course outline" className="max-w-[340px] min-w-[260px] flex-[1_1_300px] border-r border-line bg-white py-5">
           {outline.map((m) => (
             <div key={m.id} className="px-5 pb-4">
@@ -149,7 +182,7 @@ export default async function LessonPage({ params, searchParams }: { params: Pro
                 )}
                 {lesson.type === "ASSIGNMENT" && <AssignmentBlock lesson={lesson} userId={user?.id ?? null} canParticipate={canParticipate} />}
 
-                <Tabs lesson={lesson} tab={sp.tab} hrefBase={lessonHref(lesson.id)} canParticipate={canParticipate} userId={user?.id ?? null} schoolId={school.id} staff={staff} />
+                <Tabs lesson={lesson} tab={sp.tab} hrefBase={lessonHref(lesson.id)} canParticipate={canParticipate} userId={user?.id ?? null} schoolId={school.id} staff={staff} slug={slug} courseSlug={cslug} />
 
                 {!next && done.size === flat.length && flat.length > 0 && course.certificateEnabled && user && (
                   <Alert tone="ok">
@@ -412,6 +445,8 @@ async function Tabs({
   userId,
   schoolId,
   staff,
+  slug,
+  courseSlug,
 }: {
   lesson: Lesson;
   tab?: string;
@@ -420,6 +455,8 @@ async function Tabs({
   userId: string | null;
   schoolId: string;
   staff: boolean;
+  slug: string;
+  courseSlug: string;
 }) {
   const files = await db.select().from(attachments).where(eq(attachments.lessonId, lesson.id)).orderBy(asc(attachments.createdAt));
   const posts = lesson.discussionEnabled
@@ -461,6 +498,7 @@ async function Tabs({
         <div className="mb-1.5 flex flex-wrap items-center gap-2">
           <span className="text-sm font-semibold">{displayName(x.u)}</span>
           {staffIds.has(x.u.id) && <Badge tone="green" className="!px-2 !py-0.5 !text-[11px]">Instructor</Badge>}
+          {x.c.aiAssisted && <Badge tone="purple" className="!px-2 !py-0.5 !text-[11px]">Drafted with AI · checked by {x.u.firstName}</Badge>}
           <span className="text-xs text-muted">{relative(x.c.createdAt)}</span>
           {!x.c.deletedAt && (x.u.id === userId || staff) && (
             <form action={deleteCommentAction} className="ml-auto">
@@ -469,9 +507,34 @@ async function Tabs({
             </form>
           )}
         </div>
-        <p className={cx("text-sm leading-relaxed whitespace-pre-line", x.c.deletedAt ? "text-muted italic" : "text-body")}>
-          {x.c.deletedAt ? "This comment was deleted." : x.c.body}
-        </p>
+        {x.c.aiAssisted && !x.c.deletedAt ? (
+          <>
+            <div
+              className="prose-lesson text-sm [&_.cite]:ml-0.5 [&_.cite]:rounded [&_.cite]:bg-line-soft [&_.cite]:px-1 [&_.cite]:text-[10px] [&_.cite]:text-muted"
+              dangerouslySetInnerHTML={{ __html: markCitations(renderRich(x.c.body)) }}
+            />
+            {x.c.citations.length > 0 && (
+              <details className="mt-2 text-xs">
+                <summary className="cursor-pointer text-muted">Sources ({x.c.citations.length})</summary>
+                <ul className="mt-1.5 flex flex-col gap-1">
+                  {x.c.citations.map((c) => {
+                    const href = citationHref(c, slug, courseSlug);
+                    return (
+                      <li key={c.label}>
+                        <strong>{c.label}</strong> {href ? <a href={href} className="text-[var(--accent)] hover:underline">{c.title.replace(/^.*? › /, "")}</a> : c.title}
+                        {c.page ? ` · page ${c.page}` : ""}
+                      </li>
+                    );
+                  })}
+                </ul>
+              </details>
+            )}
+          </>
+        ) : (
+          <p className={cx("text-sm leading-relaxed whitespace-pre-line", x.c.deletedAt ? "text-muted italic" : "text-body")}>
+            {x.c.deletedAt ? "This comment was deleted." : x.c.body}
+          </p>
+        )}
         {!reply && canParticipate && !x.c.deletedAt && (
           <details className="mt-2">
             <summary className="cursor-pointer text-xs font-semibold text-[var(--accent)]">Reply</summary>

@@ -4,7 +4,7 @@ import { db } from "@/db";
 import { kbChunks, kbDocuments } from "@/db/schema";
 import { embedQuery, embeddingModelId, getProvider } from "../ai/providers";
 import { kbState } from "./index";
-import { dot, formatTimestamp, fuseRankings, tsQuery } from "./text";
+import { dot, fuseRankings, tsQuery } from "./text";
 
 /**
  * Hybrid retrieval: Postgres full-text search + cosine similarity over stored embeddings, fused with
@@ -130,11 +130,4 @@ export async function searchKb(question: string, scope: Scope, topK = 8): Promis
   });
 }
 
-/** "Formulas › Lookups, page 3" / "Lecture 2 @ 14:05": used in citations and prompts. */
-export function citationLabel(p: Passage) {
-  const where = [p.title];
-  if (p.meta.page) where.push(`page ${p.meta.page}`);
-  if (p.meta.start !== undefined) where.push(`@ ${formatTimestamp(p.meta.start)}`);
-  if (p.sourceUrl && p.sourceType === "url") where.push(p.sourceUrl);
-  return where.join(" · ");
-}
+export { citationLabel } from "./text";

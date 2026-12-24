@@ -316,6 +316,9 @@ export const comments = pgTable(
     userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
     parentId: uuid("parent_id"),
     body: text("body").notNull(),
+    /** Replies drafted by AI and approved by a staff member (userId) show a label and their sources. */
+    aiAssisted: boolean("ai_assisted").notNull().default(false),
+    citations: jsonb("citations").$type<Citation[]>().notNull().default([]),
     deletedAt: ts("deleted_at"),
     createdAt: createdAt(),
   },
@@ -420,6 +423,163 @@ export const kbChunks = pgTable(
     index("kb_chunks_school_model_idx").on(t.schoolId, t.embeddingModel),
     index("kb_chunks_tsv_idx").using("gin", t.tsv),
   ],
+);
+
+/* ───────────── AI tutor ───────────── */
+
+export type TutorSettings = {
+  enabled: boolean;
+  /** What students see the tutor called. */
+  name: string;
+  personality: string;
+  /** AI answers per student per rolling 24 hours (0 = no limit). */
+  dailyLimit: number;
+  /** AI answers for the whole school per rolling 24 hours, to cap the bill (0 = no limit). */
+  schoolDailyLimit: number;
+  /** Web search for tutor answers: off by default, so answers stay with the course material. */
+  webSearch: boolean;
+  /** Sites the tutor may search; they narrow the school's web search list. */
+  webDomains: string[];
+  /** Web searches per student per 24 hours (0 = no cap). */
+  webDailyLimit: number;
+};
+
+/** School-level AI behaviour (the tutor now; drafted replies later). */
+export type DraftSettings = {
+  /** Draft a reply when a student starts a discussion thread. */
+  enabled: boolean;
+  /** How long a reviewer's claim lasts before someone else may take the draft. */
+  claimMinutes: number;
+  /** Drafts per school per rolling 24 hours (0 = no limit). */
+  dailyLimit: number;
+};
+
+export const aiSettings = pgTable("ai_settings", {
+  schoolId: uuid("school_id").primaryKey().references(() => schools.id, { onDelete: "cascade" }),
+  tutor: jsonb("tutor").$type<Partial<TutorSettings>>().notNull().default({}),
+  drafts: jsonb("drafts").$type<Partial<DraftSettings>>().notNull().default({}),
+  updatedAt: ts("updated_at").notNull().defaultNow(),
+});
+
+export type Citation = {
+  label: string; // S1, W1
+  kind: "kb" | "web";
+  title: string;
+  url?: string | null;
+  lessonId?: string | null;
+  fileKey?: string | null;
+  page?: number;
+  start?: number;
+  excerpt: string;
+};
+
+export const tutorRole = pgEnum("tutor_role", ["student", "tutor", "staff"]);
+
+/** One private chat per student per course: the student's questions, the AI's answers, and staff replies. */
+export const tutorMessages = pgTable(
+  "tutor_messages",
+  {
+    id: id(),
+    schoolId: uuid("school_id").notNull().references(() => schools.id, { onDelete: "cascade" }),
+    courseId: uuid("course_id").notNull().references(() => courses.id, { onDelete: "cascade" }),
+    studentId: uuid("student_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    /** Who wrote it: the student, the AI, or a staff member (authorId). */
+    role: tutorRole("role").notNull(),
+    authorId: uuid("author_id").references(() => users.id, { onDelete: "set null" }),
+    /** The lesson the student was on. */
+    lessonId: uuid("lesson_id").references(() => lessons.id, { onDelete: "set null" }),
+    body: text("body").notNull(),
+    citations: jsonb("citations").$type<Citation[]>().notNull().default([]),
+    /** For AI answers: the question it answers. */
+    replyToId: uuid("reply_to_id"),
+    createdAt: createdAt(),
+  },
+  (t) => [index("tutor_messages_chat_idx").on(t.studentId, t.courseId, t.createdAt), index("tutor_messages_school_idx").on(t.schoolId, t.createdAt)],
+);
+
+export const escalationStatus = pgEnum("escalation_status", ["OPEN", "ANSWERED", "CLOSED"]);
+
+/** "Ask my instructor": a tutor answer the student wants a person to check. */
+export const tutorEscalations = pgTable(
+  "tutor_escalations",
+  {
+    id: id(),
+    schoolId: uuid("school_id").notNull().references(() => schools.id, { onDelete: "cascade" }),
+    courseId: uuid("course_id").notNull().references(() => courses.id, { onDelete: "cascade" }),
+    studentId: uuid("student_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    questionId: uuid("question_id").notNull().references(() => tutorMessages.id, { onDelete: "cascade" }),
+    answerId: uuid("answer_id").notNull().unique().references(() => tutorMessages.id, { onDelete: "cascade" }),
+    note: text("note"),
+    status: escalationStatus("status").notNull().default("OPEN"),
+    handledById: uuid("handled_by_id").references(() => users.id, { onDelete: "set null" }),
+    handledAt: ts("handled_at"),
+    createdAt: createdAt(),
+  },
+  (t) => [index("tutor_escalations_queue_idx").on(t.schoolId, t.status, t.createdAt)],
+);
+
+/** Tokens and searches per answer, for daily limits and the usage summary. */
+export const aiUsage = pgTable(
+  "ai_usage",
+  {
+    id: bigserial("id", { mode: "number" }).primaryKey(),
+    schoolId: uuid("school_id").notNull().references(() => schools.id, { onDelete: "cascade" }),
+    userId: uuid("user_id").references(() => users.id, { onDelete: "set null" }),
+    kind: text("kind").notNull(), // tutor | web | draft
+    model: text("model"),
+    tokensIn: integer("tokens_in").notNull().default(0),
+    tokensOut: integer("tokens_out").notNull().default(0),
+    createdAt: createdAt(),
+  },
+  (t) => [index("ai_usage_school_idx").on(t.schoolId, t.kind, t.createdAt), index("ai_usage_user_idx").on(t.userId, t.kind, t.createdAt)],
+);
+
+/* ───────────── AI-drafted discussion replies ───────────── */
+
+export const draftStatus = pgEnum("draft_status", ["DRAFTING", "READY", "CLAIMED", "PUBLISHED", "REJECTED", "FAILED"]);
+
+/** A reply drafted for staff to review. Never shown to students until a staff member approves it. */
+export const discussionDrafts = pgTable(
+  "discussion_drafts",
+  {
+    id: id(),
+    schoolId: uuid("school_id").notNull().references(() => schools.id, { onDelete: "cascade" }),
+    courseId: uuid("course_id").notNull().references(() => courses.id, { onDelete: "cascade" }),
+    lessonId: uuid("lesson_id").notNull().references(() => lessons.id, { onDelete: "cascade" }),
+    questionId: uuid("question_id").notNull().unique().references(() => comments.id, { onDelete: "cascade" }),
+    status: draftStatus("status").notNull().default("DRAFTING"),
+    draft: text("draft"),
+    citations: jsonb("citations").$type<(Citation & { staffOnly?: boolean })[]>().notNull().default([]),
+    model: text("model"),
+    error: text("error"),
+    claimedById: uuid("claimed_by_id").references(() => users.id, { onDelete: "set null" }),
+    claimedAt: ts("claimed_at"),
+    decidedById: uuid("decided_by_id").references(() => users.id, { onDelete: "set null" }),
+    decidedAt: ts("decided_at"),
+    replyId: uuid("reply_id"),
+    createdAt: createdAt(),
+    updatedAt: ts("updated_at").notNull().defaultNow(),
+  },
+  (t) => [index("discussion_drafts_queue_idx").on(t.schoolId, t.status, t.createdAt)],
+);
+
+/* ───────────── Live huddles ───────────── */
+
+/** A staff-led live session (audio, camera, screen) for a course. The realtime service keeps who is
+ *  in it in memory; this row lets pages show "Live now" and keeps a history of sessions. */
+export const huddles = pgTable(
+  "huddles",
+  {
+    id: id(),
+    schoolId: uuid("school_id").notNull().references(() => schools.id, { onDelete: "cascade" }),
+    courseId: uuid("course_id").notNull().references(() => courses.id, { onDelete: "cascade" }),
+    lessonId: uuid("lesson_id").references(() => lessons.id, { onDelete: "set null" }),
+    startedById: uuid("started_by_id").references(() => users.id, { onDelete: "set null" }),
+    startedAt: ts("started_at").notNull().defaultNow(),
+    endedAt: ts("ended_at"),
+    peakPeople: integer("peak_people").notNull().default(1),
+  },
+  (t) => [index("huddles_live_idx").on(t.courseId, t.endedAt)],
 );
 
 /* ───────────── Relations (for db.query) ───────────── */

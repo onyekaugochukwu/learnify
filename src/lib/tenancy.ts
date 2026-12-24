@@ -6,13 +6,8 @@ import { db } from "@/db";
 import { memberships, schools, type Role, type School } from "@/db/schema";
 import { getCurrentUser, requireUser, type SafeUser } from "./auth";
 
-/**
- * Every school-scoped URL is built here. To move to subdomains later,
- * change this function and the school resolver in the [school] layout.
- */
-export function schoolPath(slug: string, path = "") {
-  return `/s/${slug}${path}`;
-}
+import { schoolPath } from "./paths";
+export { schoolPath };
 
 export const getSchoolBySlug = cache(async (slug: string) => {
   const [school] = await db.select().from(schools).where(eq(schools.slug, slug)).limit(1);
