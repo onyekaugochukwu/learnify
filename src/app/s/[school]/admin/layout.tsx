@@ -23,6 +23,7 @@ export default async function AdminLayout({ children, params }: { children: Reac
         {admin && <NavLink href={p("/codes")}>Access codes</NavLink>}
         {admin && <NavLink href={p("/students")}>Students</NavLink>}
         <NavLink href={p("/grading")}>Grading</NavLink>
+        <NavLink href={p("/tutor")}>Tutor questions</NavLink>
         {admin && <NavLink href={p("/certificates")}>Certificates</NavLink>}
         {admin && <NavLink href={p("/team")}>Team</NavLink>}
         {admin && <NavLink href={p("/ai")}>AI settings</NavLink>}
