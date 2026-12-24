@@ -1,0 +1,51 @@
+# Learnify on one VPS:  cp .env.example .env  (edit it)  then  docker compose up -d --build
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: learnify
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-learnify}
+      POSTGRES_DB: learnify
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U learnify"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  app:
+    build: .
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      DATABASE_URL: postgres://learnify:${POSTGRES_PASSWORD:-learnify}@db:5432/learnify
+    ports:
+      - "${APP_PORT:-3000}:3000"
+    volumes:
+      - uploads:/app/uploads
+    depends_on:
+      db:
+        condition: service_healthy
+
+  # Sends "your access ends soon" emails. Calls the app once an hour.
+  reminders:
+    image: curlimages/curl:8.11.1
+    restart: unless-stopped
+    env_file: .env
+    entrypoint: ["sh", "-c", "while true; do sleep 3600; curl -fsS -X POST -H \"Authorization: Bearer $$CRON_SECRET\" http://app:3000/api/cron/reminders || true; done"]
+    depends_on:
+      - app
+
+  # Optional: catches every email locally so you can read it at http://localhost:8025
+  # Start with:  docker compose --profile mail up -d   and set SMTP_HOST=mailpit SMTP_PORT=1025 in .env
+  mailpit:
+    image: axllent/mailpit:latest
+    profiles: ["mail"]
+    ports:
+      - "8025:8025"
+
+volumes:
+  db-data:
+  uploads:

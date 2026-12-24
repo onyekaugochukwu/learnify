@@ -1,0 +1,402 @@
+import { relations, sql } from "drizzle-orm";
+import {
+  boolean,
+  index,
+  integer,
+  jsonb,
+  pgEnum,
+  pgTable,
+  primaryKey,
+  text,
+  timestamp,
+  uniqueIndex,
+  uuid,
+} from "drizzle-orm/pg-core";
+
+const id = () => uuid("id").primaryKey().defaultRandom();
+const createdAt = () => timestamp("created_at", { withTimezone: true }).notNull().defaultNow();
+const ts = (name: string) => timestamp(name, { withTimezone: true });
+
+/* ───────────── Enums ───────────── */
+
+export const schoolStatus = pgEnum("school_status", ["PENDING", "ACTIVE", "REJECTED", "SUSPENDED"]);
+export const memberRole = pgEnum("member_role", ["OWNER", "ADMIN", "INSTRUCTOR", "STUDENT"]);
+export const courseStatus = pgEnum("course_status", ["DRAFT", "PUBLISHED"]);
+export const lessonType = pgEnum("lesson_type", ["VIDEO", "TEXT", "PDF", "FILE", "QUIZ", "ASSIGNMENT", "LIVE"]);
+export const videoProvider = pgEnum("video_provider", ["YOUTUBE", "VIMEO", "BUNNY", "UPLOAD"]);
+export const tokenType = pgEnum("token_type", ["VERIFY_EMAIL", "RESET_PASSWORD"]);
+export const codeStatus = pgEnum("code_status", ["ACTIVE", "VOID"]);
+export const enrollmentStatus = pgEnum("enrollment_status", ["ACTIVE", "REVOKED"]);
+export const enrollmentSource = pgEnum("enrollment_source", ["CODE", "MANUAL"]);
+
+/* ───────────── Accounts ───────────── */
+
+export const users = pgTable("users", {
+  id: id(),
+  email: text("email").notNull().unique(),
+  passwordHash: text("password_hash").notNull(),
+  firstName: text("first_name").notNull(),
+  lastName: text("last_name").notNull(),
+  emailVerifiedAt: ts("email_verified_at"),
+  isSuperAdmin: boolean("is_super_admin").notNull().default(false),
+  signatureKey: text("signature_key"),
+  createdAt: createdAt(),
+});
+
+export const sessions = pgTable(
+  "sessions",
+  {
+    id: text("id").primaryKey(), // sha256 of the cookie token
+    userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    expiresAt: ts("expires_at").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [index("sessions_user_idx").on(t.userId)],
+);
+
+export const authTokens = pgTable("auth_tokens", {
+  id: text("id").primaryKey(), // sha256 of the emailed token
+  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  type: tokenType("type").notNull(),
+  expiresAt: ts("expires_at").notNull(),
+  usedAt: ts("used_at"),
+  createdAt: createdAt(),
+});
+
+export const rateLimits = pgTable("rate_limits", {
+  key: text("key").primaryKey(),
+  count: integer("count").notNull().default(0),
+  windowStart: ts("window_start").notNull().defaultNow(),
+});
+
+/* ───────────── Schools ───────────── */
+
+export const schools = pgTable("schools", {
+  id: id(),
+  slug: text("slug").notNull().unique(),
+  name: text("name").notNull(),
+  tagline: text("tagline"),
+  description: text("description"),
+  logoKey: text("logo_key"),
+  accentColor: text("accent_color").notNull().default("#0E6B5C"),
+  contactInfo: text("contact_info"),
+  status: schoolStatus("status").notNull().default("PENDING"),
+  reviewNote: text("review_note"),
+  reviewedAt: ts("reviewed_at"),
+  createdAt: createdAt(),
+});
+
+export const memberships = pgTable(
+  "memberships",
+  {
+    id: id(),
+    schoolId: uuid("school_id").notNull().references(() => schools.id, { onDelete: "cascade" }),
+    userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    role: memberRole("role").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex("memberships_school_user_uq").on(t.schoolId, t.userId)],
+);
+
+/* ───────────── Courses ───────────── */
+
+export const courses = pgTable(
+  "courses",
+  {
+    id: id(),
+    schoolId: uuid("school_id").notNull().references(() => schools.id, { onDelete: "cascade" }),
+    slug: text("slug").notNull(),
+    title: text("title").notNull(),
+    summary: text("summary"),
+    description: text("description"),
+    coverKey: text("cover_key"),
+    coverColor: text("cover_color").notNull().default("#0E6B5C"),
+    status: courseStatus("status").notNull().default("DRAFT"),
+    instructorId: uuid("instructor_id").references(() => users.id, { onDelete: "set null" }),
+    certificateEnabled: boolean("certificate_enabled").notNull().default(true),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex("courses_school_slug_uq").on(t.schoolId, t.slug)],
+);
+
+export const modules = pgTable(
+  "modules",
+  {
+    id: id(),
+    courseId: uuid("course_id").notNull().references(() => courses.id, { onDelete: "cascade" }),
+    title: text("title").notNull(),
+    position: integer("position").notNull().default(0),
+  },
+  (t) => [index("modules_course_idx").on(t.courseId)],
+);
+
+export const lessons = pgTable(
+  "lessons",
+  {
+    id: id(),
+    moduleId: uuid("module_id").notNull().references(() => modules.id, { onDelete: "cascade" }),
+    title: text("title").notNull(),
+    type: lessonType("type").notNull(),
+    position: integer("position").notNull().default(0),
+    body: text("body"), // markdown notes / text lesson / assignment brief
+    videoProvider: videoProvider("video_provider"),
+    videoUrl: text("video_url"),
+    fileKey: text("file_key"), // PDF / FILE / uploaded video
+    fileName: text("file_name"),
+    isPreview: boolean("is_preview").notNull().default(false),
+    discussionEnabled: boolean("discussion_enabled").notNull().default(true),
+    // quiz settings
+    passMark: integer("pass_mark").notNull().default(70),
+    maxAttempts: integer("max_attempts"),
+    // assignment settings
+    maxPoints: integer("max_points").notNull().default(100),
+    // live class settings
+    liveStartsAt: ts("live_starts_at"),
+    liveDurationMin: integer("live_duration_min"),
+    liveUrl: text("live_url"),
+    createdAt: createdAt(),
+  },
+  (t) => [index("lessons_module_idx").on(t.moduleId)],
+);
+
+export const attachments = pgTable("attachments", {
+  id: id(),
+  lessonId: uuid("lesson_id").notNull().references(() => lessons.id, { onDelete: "cascade" }),
+  key: text("key").notNull(),
+  name: text("name").notNull(),
+  size: integer("size").notNull().default(0),
+  createdAt: createdAt(),
+});
+
+export const quizQuestions = pgTable("quiz_questions", {
+  id: id(),
+  lessonId: uuid("lesson_id").notNull().references(() => lessons.id, { onDelete: "cascade" }),
+  prompt: text("prompt").notNull(),
+  position: integer("position").notNull().default(0),
+  // [{ id, text, correct }]
+  options: jsonb("options").$type<{ id: string; text: string; correct: boolean }[]>().notNull(),
+});
+
+/* ───────────── Bundles ───────────── */
+
+export const bundles = pgTable("bundles", {
+  id: id(),
+  schoolId: uuid("school_id").notNull().references(() => schools.id, { onDelete: "cascade" }),
+  title: text("title").notNull(),
+  description: text("description"),
+  coverColor: text("cover_color").notNull().default("#9A3412"),
+  published: boolean("published").notNull().default(true),
+  createdAt: createdAt(),
+});
+
+export const bundleCourses = pgTable(
+  "bundle_courses",
+  {
+    bundleId: uuid("bundle_id").notNull().references(() => bundles.id, { onDelete: "cascade" }),
+    courseId: uuid("course_id").notNull().references(() => courses.id, { onDelete: "cascade" }),
+  },
+  (t) => [primaryKey({ columns: [t.bundleId, t.courseId] })],
+);
+
+/* ───────────── Access codes & enrollments ───────────── */
+
+export const codeBatches = pgTable("code_batches", {
+  id: id(),
+  schoolId: uuid("school_id").notNull().references(() => schools.id, { onDelete: "cascade" }),
+  label: text("label").notNull(),
+  courseId: uuid("course_id").references(() => courses.id, { onDelete: "cascade" }),
+  bundleId: uuid("bundle_id").references(() => bundles.id, { onDelete: "cascade" }),
+  accessDays: integer("access_days").notNull().default(30),
+  usesPerCode: integer("uses_per_code").notNull().default(1),
+  redeemBy: ts("redeem_by"),
+  createdById: uuid("created_by_id").references(() => users.id, { onDelete: "set null" }),
+  createdAt: createdAt(),
+});
+
+export const accessCodes = pgTable(
+  "access_codes",
+  {
+    id: id(),
+    batchId: uuid("batch_id").notNull().references(() => codeBatches.id, { onDelete: "cascade" }),
+    schoolId: uuid("school_id").notNull().references(() => schools.id, { onDelete: "cascade" }),
+    code: text("code").notNull().unique(),
+    usesCount: integer("uses_count").notNull().default(0),
+    status: codeStatus("status").notNull().default("ACTIVE"),
+    createdAt: createdAt(),
+  },
+  (t) => [index("access_codes_batch_idx").on(t.batchId)],
+);
+
+export const redemptions = pgTable(
+  "redemptions",
+  {
+    id: id(),
+    codeId: uuid("code_id").notNull().references(() => accessCodes.id, { onDelete: "cascade" }),
+    userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    redeemedAt: ts("redeemed_at").notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("redemptions_code_user_uq").on(t.codeId, t.userId)],
+);
+
+export const enrollments = pgTable(
+  "enrollments",
+  {
+    id: id(),
+    userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    courseId: uuid("course_id").notNull().references(() => courses.id, { onDelete: "cascade" }),
+    schoolId: uuid("school_id").notNull().references(() => schools.id, { onDelete: "cascade" }),
+    startsAt: ts("starts_at").notNull().defaultNow(),
+    expiresAt: ts("expires_at").notNull(),
+    status: enrollmentStatus("status").notNull().default("ACTIVE"),
+    source: enrollmentSource("source").notNull().default("CODE"),
+    lastCodeId: uuid("last_code_id").references(() => accessCodes.id, { onDelete: "set null" }),
+    revokedReason: text("revoked_reason"),
+    reminderSentAt: ts("reminder_sent_at"),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    uniqueIndex("enrollments_user_course_uq").on(t.userId, t.courseId),
+    index("enrollments_school_idx").on(t.schoolId),
+  ],
+);
+
+/* ───────────── Learning activity ───────────── */
+
+export const lessonProgress = pgTable(
+  "lesson_progress",
+  {
+    userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    lessonId: uuid("lesson_id").notNull().references(() => lessons.id, { onDelete: "cascade" }),
+    completedAt: ts("completed_at").notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.lessonId] })],
+);
+
+export const quizAttempts = pgTable(
+  "quiz_attempts",
+  {
+    id: id(),
+    userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    lessonId: uuid("lesson_id").notNull().references(() => lessons.id, { onDelete: "cascade" }),
+    score: integer("score").notNull(),
+    total: integer("total").notNull(),
+    passed: boolean("passed").notNull(),
+    answers: jsonb("answers").$type<Record<string, string>>().notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [index("quiz_attempts_user_lesson_idx").on(t.userId, t.lessonId)],
+);
+
+export const submissions = pgTable(
+  "submissions",
+  {
+    id: id(),
+    lessonId: uuid("lesson_id").notNull().references(() => lessons.id, { onDelete: "cascade" }),
+    userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    fileKey: text("file_key"),
+    fileName: text("file_name"),
+    note: text("note"),
+    submittedAt: ts("submitted_at").notNull().defaultNow(),
+    grade: integer("grade"),
+    feedback: text("feedback"),
+    gradedAt: ts("graded_at"),
+    gradedById: uuid("graded_by_id").references(() => users.id, { onDelete: "set null" }),
+  },
+  (t) => [uniqueIndex("submissions_lesson_user_uq").on(t.lessonId, t.userId)],
+);
+
+export const comments = pgTable(
+  "comments",
+  {
+    id: id(),
+    lessonId: uuid("lesson_id").notNull().references(() => lessons.id, { onDelete: "cascade" }),
+    userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    parentId: uuid("parent_id"),
+    body: text("body").notNull(),
+    deletedAt: ts("deleted_at"),
+    createdAt: createdAt(),
+  },
+  (t) => [index("comments_lesson_idx").on(t.lessonId)],
+);
+
+export const certificates = pgTable(
+  "certificates",
+  {
+    id: id(),
+    code: text("code").notNull().unique(),
+    userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    courseId: uuid("course_id").notNull().references(() => courses.id, { onDelete: "cascade" }),
+    schoolId: uuid("school_id").notNull().references(() => schools.id, { onDelete: "cascade" }),
+    learnerName: text("learner_name").notNull(),
+    courseTitle: text("course_title").notNull(),
+    schoolName: text("school_name").notNull(),
+    instructorName: text("instructor_name"),
+    instructorId: uuid("instructor_id").references(() => users.id, { onDelete: "set null" }),
+    issuedAt: ts("issued_at").notNull().defaultNow(),
+    revokedAt: ts("revoked_at"),
+  },
+  (t) => [uniqueIndex("certificates_user_course_uq").on(t.userId, t.courseId)],
+);
+
+export const auditLogs = pgTable(
+  "audit_logs",
+  {
+    id: id(),
+    schoolId: uuid("school_id").references(() => schools.id, { onDelete: "cascade" }),
+    actorId: uuid("actor_id").references(() => users.id, { onDelete: "set null" }),
+    action: text("action").notNull(),
+    summary: text("summary").notNull(),
+    meta: jsonb("meta").$type<Record<string, unknown>>(),
+    createdAt: createdAt(),
+  },
+  (t) => [index("audit_school_idx").on(t.schoolId, t.createdAt)],
+);
+
+/* ───────────── Relations (for db.query) ───────────── */
+
+export const usersRelations = relations(users, ({ many }) => ({
+  memberships: many(memberships),
+  enrollments: many(enrollments),
+}));
+export const schoolsRelations = relations(schools, ({ many }) => ({
+  memberships: many(memberships),
+  courses: many(courses),
+}));
+export const membershipsRelations = relations(memberships, ({ one }) => ({
+  school: one(schools, { fields: [memberships.schoolId], references: [schools.id] }),
+  user: one(users, { fields: [memberships.userId], references: [users.id] }),
+}));
+export const coursesRelations = relations(courses, ({ one, many }) => ({
+  school: one(schools, { fields: [courses.schoolId], references: [schools.id] }),
+  instructor: one(users, { fields: [courses.instructorId], references: [users.id] }),
+  modules: many(modules),
+}));
+export const modulesRelations = relations(modules, ({ one, many }) => ({
+  course: one(courses, { fields: [modules.courseId], references: [courses.id] }),
+  lessons: many(lessons),
+}));
+export const lessonsRelations = relations(lessons, ({ one, many }) => ({
+  module: one(modules, { fields: [lessons.moduleId], references: [modules.id] }),
+  attachments: many(attachments),
+  questions: many(quizQuestions),
+}));
+export const attachmentsRelations = relations(attachments, ({ one }) => ({
+  lesson: one(lessons, { fields: [attachments.lessonId], references: [lessons.id] }),
+}));
+export const quizQuestionsRelations = relations(quizQuestions, ({ one }) => ({
+  lesson: one(lessons, { fields: [quizQuestions.lessonId], references: [lessons.id] }),
+}));
+export const enrollmentsRelations = relations(enrollments, ({ one }) => ({
+  user: one(users, { fields: [enrollments.userId], references: [users.id] }),
+  course: one(courses, { fields: [enrollments.courseId], references: [courses.id] }),
+}));
+
+export const nowSql = sql`now()`;
+
+export type User = typeof users.$inferSelect;
+export type School = typeof schools.$inferSelect;
+export type Course = typeof courses.$inferSelect;
+export type Lesson = typeof lessons.$inferSelect;
+export type Module = typeof modules.$inferSelect;
+export type Role = (typeof memberRole.enumValues)[number];
+export type LessonType = (typeof lessonType.enumValues)[number];
