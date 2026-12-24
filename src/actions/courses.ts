@@ -3,6 +3,8 @@
 import { randomUUID } from "node:crypto";
 import { and, asc, eq, gt, lt, desc, max } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
+import { after } from "next/server";
+import { embedPending, indexCourse, indexLesson } from "@/lib/kb";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { db } from "@/db";
@@ -127,6 +129,10 @@ export async function updateCourseAction(_: FormState, fd: FormData): Promise<Fo
       instructorId: isAdminRole(role) && d.instructorId !== undefined ? d.instructorId || null : course.instructorId,
     })
     .where(eq(courses.id, course.id));
+  after(async () => {
+    await indexCourse(course.id);
+    await embedPending(school.id);
+  });
   if (d.status !== course.status)
     await audit({ schoolId: school.id, actorId: user.id, action: "course.status", summary: `${d.status === "PUBLISHED" ? "published" : "unpublished"} ${d.title}` });
   refresh(school.slug, course);
@@ -286,6 +292,11 @@ export async function updateLessonAction(_: FormState, fd: FormData): Promise<Fo
     return { error: (e as Error).message };
   }
   await db.update(lessons).set(upd).where(eq(lessons.id, lesson.id));
+  // Keep the knowledge base in step with the lesson (after the response, so saving stays fast).
+  after(async () => {
+    await indexLesson(lesson.id);
+    await embedPending(school.id);
+  });
   refresh(school.slug, course);
   return { ok: "Lesson saved." };
 }

@@ -1,6 +1,6 @@
-import { eq } from "drizzle-orm";
+import { and, eq, gt } from "drizzle-orm";
 import { db } from "@/db";
-import { schools } from "@/db/schema";
+import { enrollments, kbDocuments, schools } from "@/db/schema";
 import { getCurrentUser } from "@/lib/auth";
 import { loadLessonContext } from "@/lib/lesson-context";
 import { contentTypeFor, openObject } from "@/lib/storage";
@@ -34,6 +34,22 @@ export async function GET(_: Request, { params }: { params: Promise<{ key: strin
     if (user.id !== ownerId) {
       const [school] = await db.select().from(schools).where(eq(schools.id, schoolId)).limit(1);
       if (!school || !isStaffRole(await effectiveRole(school, user))) return deny();
+    }
+  } else if (kind === "kb") {
+    // kb/<schoolId>/<courseId|shared>/<file>: staff, or students with access (never staff-only sources)
+    const [doc] = await db.select().from(kbDocuments).where(eq(kbDocuments.fileKey, key)).limit(1);
+    if (!doc || !user) return deny();
+    const [school] = await db.select().from(schools).where(eq(schools.id, doc.schoolId)).limit(1);
+    const role = school ? await effectiveRole(school, user) : null;
+    if (!isStaffRole(role)) {
+      if (doc.staffOnly) return deny();
+      const now = new Date();
+      const active = await db
+        .select({ id: enrollments.id })
+        .from(enrollments)
+        .where(and(eq(enrollments.userId, user.id), eq(enrollments.schoolId, doc.schoolId), eq(enrollments.status, "ACTIVE"), gt(enrollments.expiresAt, now), ...(doc.courseId ? [eq(enrollments.courseId, doc.courseId)] : [])))
+        .limit(1);
+      if (!active.length) return deny();
     }
   } else if (kind === "signature") {
     const [, ownerId] = parts;

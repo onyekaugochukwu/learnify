@@ -19,6 +19,7 @@ import {
 import { previewCode, redeemCode, RedeemError } from "@/lib/codes";
 import { env } from "@/lib/env";
 import { sendMail } from "@/lib/mail";
+import { sendVerificationEmail } from "@/lib/verify-email";
 import { clientIp, rateLimit } from "@/lib/ratelimit";
 import { getSchoolBySlug, schoolPath } from "@/lib/tenancy";
 
@@ -36,16 +37,6 @@ const signUpSchema = z.object({
   next: z.string().optional(),
   terms: z.literal("on", { error: "Please accept the terms to continue." }),
 });
-
-export async function sendVerificationEmail(userId: string, email: string, firstName: string) {
-  const token = await createAuthToken(userId, "VERIFY_EMAIL");
-  await sendMail({
-    to: email,
-    subject: `Confirm your email for ${env.appName}`,
-    lines: [`Hi ${firstName},`, `Please confirm your email address to finish setting up your ${env.appName} account.`],
-    action: { label: "Confirm email", url: `${env.appUrl}/verify-email?token=${token}` },
-  });
-}
 
 export async function signUpAction(_: FormState, fd: FormData): Promise<FormState> {
   if (!(await rateLimit(`signup:${await clientIp()}`, 10, 3600)))

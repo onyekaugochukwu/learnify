@@ -3,7 +3,7 @@ import type { NextConfig } from "next";
 const nextConfig: NextConfig = {
   output: "standalone",
   poweredByHeader: false,
-  serverExternalPackages: ["pg", "pdf-lib", "nodemailer", "sanitize-html"],
+  serverExternalPackages: ["pg", "pdf-lib", "nodemailer", "sanitize-html", "onnxruntime-node", "pdfjs-dist"],
   experimental: {
     serverActions: { bodySizeLimit: "60mb" },
   },

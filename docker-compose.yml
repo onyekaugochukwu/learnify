@@ -25,16 +25,20 @@ services:
       - "${APP_PORT:-3000}:3000"
     volumes:
       - uploads:/app/uploads
+      - models:/app/models
+    # Lets a school use a model served on this machine (Ollama) when AI_ALLOW_PRIVATE_URLS=true.
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     depends_on:
       db:
         condition: service_healthy
 
-  # Sends "your access ends soon" emails. Calls the app once an hour.
-  reminders:
+  # Hourly jobs: "your access ends soon" emails, and knowledge-base embeddings that couldn't run straight away.
+  maintenance:
     image: curlimages/curl:8.11.1
     restart: unless-stopped
     env_file: .env
-    entrypoint: ["sh", "-c", "while true; do sleep 3600; curl -fsS -X POST -H \"Authorization: Bearer $$CRON_SECRET\" http://app:3000/api/cron/reminders || true; done"]
+    entrypoint: ["sh", "-c", "while true; do sleep 3600; for job in reminders embeddings; do curl -fsS -X POST -H \"Authorization: Bearer $$CRON_SECRET\" http://app:3000/api/cron/$$job || true; done; done"]
     depends_on:
       - app
 
@@ -49,3 +53,4 @@ services:
 volumes:
   db-data:
   uploads:
+  models:
