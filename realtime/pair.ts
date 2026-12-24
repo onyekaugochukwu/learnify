@@ -16,6 +16,7 @@ import { Awareness, applyAwarenessUpdate, encodeAwarenessUpdate, removeAwareness
 import * as s from "../src/db/schema";
 import { ENGINES, LANGS, LANG_NAME, pairConfig, type PairLang, type SqlEngine } from "../src/lib/pair/config";
 import { courseAccess } from "./access";
+import { attendEndAll, attendJoin, attendLeave } from "./attendance";
 
 type DB = NodePgDatabase<typeof s>;
 
@@ -143,6 +144,7 @@ export function registerPairEvents(io: Server, socket: Socket, db: DB, userId: s
     io.to(room(session.courseId)).emit("pair:ended-here", { courseId: session.courseId, reason });
     io.in(room(session.courseId)).socketsLeave(room(session.courseId));
     await save(session, true);
+    await attendEndAll(db, session.id);
     session.awareness.destroy();
     session.doc.destroy();
     announce(session.courseId);
@@ -153,6 +155,7 @@ export function registerPairEvents(io: Server, socket: Socket, db: DB, userId: s
     const me = session?.people.get(userId);
     if (!session || !me || me.socketId !== socket.id) return;
     session.people.delete(userId);
+    void attendLeave(db, session.id, userId);
     socket.leave(room(courseId));
     const ids = session.clients.get(socket.id);
     session.clients.delete(socket.id);
@@ -254,6 +257,7 @@ export function registerPairEvents(io: Server, socket: Socket, db: DB, userId: s
     }
     session.people.set(userId, { userId, name: access.name, lead: access.canLead, socketId: socket.id, joinedAt: previous?.joinedAt ?? Date.now() });
     session.peak = Math.max(session.peak, session.people.size);
+    if (!previous) void attendJoin(db, { kind: "codealong", sessionId: session.id, schoolId: access.school.id, courseId, userId, staff: access.canLead });
     socket.join(room(courseId));
     socket.join(`course:${courseId}`);
     announce(courseId);

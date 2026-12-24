@@ -169,6 +169,16 @@ Each person gets a relay login that lasts 12 hours, made from `TURN_SECRET`, so 
 - **What a code-along needs:** the realtime service (see Live huddles above). Set `CODE_ALONGS_ENABLED=false` to hide code-alongs.
 - **Limits in an embedded frame:** pycode and arr can't stop running code cleanly, so **Stop** restarts the language and the variables are lost. R's `readline()` doesn't work in the frame. Python's `input()` works in Chrome and Edge.
 
+## Learner activity (for reports)
+
+Learnify records a little learner activity so schools can see who is keeping up:
+- **Lesson opens:** one row per learner, lesson and day.
+- **Time in lessons:** approximate. An open lesson sends a heartbeat every 30 seconds while its tab is visible and the learner is active, or while a video is playing. The server credits at most 60 seconds per heartbeat and 4 hours per lesson per day.
+- **Last seen:** when each member last used the school.
+- **Live sessions:** who joined each huddle and code-along, and when they left.
+
+Staff activity isn't recorded. Everything is deleted with the learner's account. Mention it in your school's privacy notice.
+
 ## How access codes work
 
 1. A school admin opens **Access codes → New batch** and picks a course or bundle, how many codes, uses per code, access days (30) and an optional redeem-by date.

@@ -12,6 +12,8 @@ import { activeCourseIds, recentResults, studentEnrollments, upcomingLive } from
 import { loadVisibleSchool, schoolPath } from "@/lib/tenancy";
 import { liveHuddles } from "@/lib/huddle/server";
 import { liveCodeAlongs } from "@/lib/pair/server";
+import { touchLastSeen } from "@/lib/activity";
+import { after } from "next/server";
 
 export const metadata = { title: "My courses" };
 
@@ -20,6 +22,7 @@ export default async function LearnHome({ params, searchParams }: { params: Prom
   const { redeemed } = await searchParams;
   const user = await requireUser();
   const { school } = await loadVisibleSchool(slug);
+  after(() => touchLastSeen(school.id, user.id).catch(() => undefined));
   const p = (x = "") => schoolPath(slug, x);
 
   const rows = await studentEnrollments(user.id, school.id);

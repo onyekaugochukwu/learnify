@@ -43,6 +43,13 @@
       "when": 1798099269139,
       "tag": "0005_code_alongs",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1798148289793,
+      "tag": "0006_activity",
+      "breakpoints": true
     }
   ]
 }
