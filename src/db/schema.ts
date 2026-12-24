@@ -1,12 +1,15 @@
 import { relations, sql } from "drizzle-orm";
 import {
+  bigserial,
   boolean,
+  customType,
   index,
   integer,
   jsonb,
   pgEnum,
   pgTable,
   primaryKey,
+  real,
   text,
   timestamp,
   uniqueIndex,
@@ -350,6 +353,73 @@ export const auditLogs = pgTable(
     createdAt: createdAt(),
   },
   (t) => [index("audit_school_idx").on(t.schoolId, t.createdAt)],
+);
+
+/* ───────────── AI: providers & knowledge base ───────────── */
+
+export const aiKind = pgEnum("ai_kind", ["chat", "embedding", "search"]);
+
+/** One row per school and kind. API keys are encrypted with APP_SECRET and never sent to browsers. */
+export const aiProviders = pgTable(
+  "ai_providers",
+  {
+    schoolId: uuid("school_id").notNull().references(() => schools.id, { onDelete: "cascade" }),
+    kind: aiKind("kind").notNull(),
+    provider: text("provider").notNull(),
+    baseUrl: text("base_url").notNull().default(""),
+    model: text("model").notNull().default(""),
+    apiKeyEnc: text("api_key_enc"),
+    extra: jsonb("extra").$type<Record<string, unknown>>().notNull().default({}),
+    updatedAt: ts("updated_at").notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.schoolId, t.kind] })],
+);
+
+const tsvector = customType<{ data: string }>({ dataType: () => "tsvector" });
+
+export const kbDocuments = pgTable(
+  "kb_documents",
+  {
+    id: id(),
+    schoolId: uuid("school_id").notNull().references(() => schools.id, { onDelete: "cascade" }),
+    /** Null: shared with every course in the school. */
+    courseId: uuid("course_id").references(() => courses.id, { onDelete: "cascade" }),
+    /** Set for documents generated from a lesson; they are rebuilt whenever the lesson changes. */
+    lessonId: uuid("lesson_id").references(() => lessons.id, { onDelete: "cascade" }).unique(),
+    title: text("title").notNull(),
+    sourceType: text("source_type").notNull(), // lesson | course | text | pdf | url | transcript
+    sourceUrl: text("source_url"),
+    fileKey: text("file_key"),
+    fileName: text("file_name"),
+    /** Used for drafted replies only; never quoted to students (answer keys, marking notes). */
+    staffOnly: boolean("staff_only").notNull().default(false),
+    createdById: uuid("created_by_id").references(() => users.id, { onDelete: "set null" }),
+    chunkCount: integer("chunk_count").notNull().default(0),
+    createdAt: createdAt(),
+    updatedAt: ts("updated_at").notNull().defaultNow(),
+  },
+  (t) => [index("kb_documents_scope_idx").on(t.schoolId, t.courseId)],
+);
+
+export const kbChunks = pgTable(
+  "kb_chunks",
+  {
+    id: bigserial("id", { mode: "number" }).primaryKey(),
+    documentId: uuid("document_id").notNull().references(() => kbDocuments.id, { onDelete: "cascade" }),
+    schoolId: uuid("school_id").notNull().references(() => schools.id, { onDelete: "cascade" }),
+    ord: integer("ord").notNull(),
+    text: text("text").notNull(),
+    /** page (PDFs), start/end seconds (transcripts) */
+    meta: jsonb("meta").$type<{ page?: number; start?: number; end?: number }>().notNull().default({}),
+    tsv: tsvector("tsv").generatedAlwaysAs(sql`to_tsvector('english', "text")`),
+    embedding: real("embedding").array(),
+    embeddingModel: text("embedding_model"),
+  },
+  (t) => [
+    index("kb_chunks_document_idx").on(t.documentId),
+    index("kb_chunks_school_model_idx").on(t.schoolId, t.embeddingModel),
+    index("kb_chunks_tsv_idx").using("gin", t.tsv),
+  ],
 );
 
 /* ───────────── Relations (for db.query) ───────────── */

@@ -25,6 +25,7 @@ export default async function AdminLayout({ children, params }: { children: Reac
         <NavLink href={p("/grading")}>Grading</NavLink>
         {admin && <NavLink href={p("/certificates")}>Certificates</NavLink>}
         {admin && <NavLink href={p("/team")}>Team</NavLink>}
+        {admin && <NavLink href={p("/ai")}>AI settings</NavLink>}
         {admin && <NavLink href={p("/settings")}>School settings</NavLink>}
         {admin && <NavLink href={p("/activity")}>Activity log</NavLink>}
         <div className="mt-auto flex flex-col gap-1 pt-6">

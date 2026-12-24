@@ -1,10 +1,13 @@
 "use client";
 
-import { useActionState, useEffect, useRef, type ReactNode } from "react";
+import { createContext, startTransition, useActionState, useContext, useEffect, useRef, type ReactNode } from "react";
 import { useFormStatus } from "react-dom";
 import { btn, cx } from "./ui";
 
 export type FormState = { error?: string; ok?: string } | null;
+
+/** Lets SubmitButton show "Working…" for ActionForm, which submits without React's automatic form reset. */
+const PendingContext = createContext(false);
 type Action = (prev: FormState, data: FormData) => Promise<FormState>;
 
 /** A form wired to a server action that shows its error / success message. */
@@ -21,7 +24,7 @@ export function ActionForm({
   resetOnSuccess?: boolean;
   messagePosition?: "top" | "bottom";
 }) {
-  const [state, formAction] = useActionState(action, null);
+  const [state, formAction, pending] = useActionState(action, null);
   const ref = useRef<HTMLFormElement>(null);
   useEffect(() => {
     if (state?.ok && resetOnSuccess) ref.current?.reset();
@@ -36,10 +39,24 @@ export function ActionForm({
     </p>
   ) : null;
   return (
-    <form ref={ref} action={formAction} className={className}>
-      {messagePosition === "top" && msg}
-      {children}
-      {messagePosition === "bottom" && msg}
+    <form
+      ref={ref}
+      action={formAction}
+      className={className}
+      onSubmit={(e) => {
+        // Submit ourselves so React doesn't reset the fields afterwards: people keep what they typed
+        // when there's an error, and controlled fields (like provider pickers) stay in step.
+        e.preventDefault();
+        const submitter = (e.nativeEvent as SubmitEvent).submitter as HTMLElement | null;
+        const data = new FormData(e.currentTarget, submitter);
+        startTransition(() => formAction(data));
+      }}
+    >
+      <PendingContext.Provider value={pending}>
+        {messagePosition === "top" && msg}
+        {children}
+        {messagePosition === "bottom" && msg}
+      </PendingContext.Provider>
     </form>
   );
 }
@@ -61,7 +78,9 @@ export function SubmitButton({
   name?: string;
   value?: string;
 }) {
-  const { pending } = useFormStatus();
+  const status = useFormStatus();
+  const ctxPending = useContext(PendingContext);
+  const pending = status.pending || ctxPending;
   return (
     <button type="submit" name={name} value={value} disabled={pending} className={btn(variant, size, className)}>
       {pending ? (pendingText ?? "Working…") : children}

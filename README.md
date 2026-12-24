@@ -36,6 +36,19 @@ Schools sell access however they like (bank transfer, cash, POS). Then they hand
 - Approve, reject (with a note), suspend or reinstate schools. Owners are emailed each time.
 - Search users.
 
+**AI (each school uses its own provider key)**
+- **AI settings** (school admins):
+  - Choose a chat model: OpenAI, Anthropic, DeepSeek, OpenRouter, Groq, Together, Mistral, Ollama, any OpenAI-compatible server, or Mock for testing.
+  - Choose embeddings: built-in (free, runs on the server), an embeddings API, or off.
+  - Optionally turn on web search (Tavily, Brave or SearXNG) with an allowed-sites list.
+  - Every provider has a **Test connection** button. Keys are encrypted at rest and never sent back to the browser.
+- **Knowledge base** (a tab on each course):
+  - Every lesson is indexed automatically when saved: text, notes, assignment briefs and the text of PDF lessons. Quiz questions are left out on purpose.
+  - Staff can add pasted text, PDFs (cited by page), web pages, and `.vtt`/`.srt` lecture transcripts (cited by time).
+  - A source can be marked **staff only**: it's used for drafted replies but never quoted to students.
+  - Admins can share a source with every course in the school.
+  - A search box shows exactly which passages the AI would read for a question.
+
 ## Architecture
 
 | Decision | Choice |
@@ -48,13 +61,14 @@ Schools sell access however they like (bank transfer, cash, POS). Then they hand
 | Access | Access codes → enrollments with `expiresAt`. Redeeming while still active **adds** the days on top. No payments anywhere |
 | Files | `STORAGE_DRIVER=local` (Docker volume) or `s3` (Cloudflare R2, AWS S3, MinIO). Every file goes through `/api/files/…`, which checks permissions first |
 | Email | Any SMTP server. Without one, emails print to the log |
+| AI search | Postgres full-text search + embeddings, fused by reciprocal rank (ported from Accord). The built-in embedding model (bge-small-en-v1.5 on onnxruntime) downloads once (~35 MB) into the `models` volume |
 | Deploy | `docker compose`: app + Postgres + an hourly reminder job |
 
 ## Quick start (Docker, any VPS)
 
 ```bash
 git clone https://github.com/onyekaugochukwu/learnify.git && cd learnify
-cp .env.example .env          # set APP_URL, POSTGRES_PASSWORD, CRON_SECRET, SMTP_*
+cp .env.example .env          # set APP_URL, POSTGRES_PASSWORD, CRON_SECRET, APP_SECRET, SMTP_*
 docker compose up -d --build  # migrations run automatically on start
 
 # Create your platform admin account (prints a temporary password)
@@ -92,6 +106,15 @@ npm run dev
 | `npm run db:generate` | Create a new migration after editing `src/db/schema.ts` |
 | `npm run typecheck` / `npm test` | Type-check / unit tests (codes, access windows, video links) |
 | `npm run create-superadmin -- you@example.com "First" "Last"` | Make or promote a platform admin |
+
+## AI set-up
+
+Each school admin opens **Admin → AI settings**, picks a chat provider, pastes their own API key and presses **Test connection**. The platform never pays for or sees schools' AI usage.
+
+- **APP_SECRET** must be set before anyone can save a key. Keys are encrypted with it, so keep a copy. If it changes, schools have to re-enter their keys.
+- **Built-in embeddings** are the default in Docker. The model downloads on first use (about 35 MB) and needs about 200 MB of memory. For servers without internet access, put `model_quantized.onnx` and `tokenizer.json` from `Xenova/bge-small-en-v1.5` in a folder and set `EMBED_MODEL_DIR`.
+- **Self-hosted models** (Ollama on the same machine): set `AI_ALLOW_PRIVATE_URLS=true` and use `http://host.docker.internal:11434/v1`. On a shared platform, leave it `false`. That blocks provider URLs and web pages on the server's own network, so a school admin can't make the server call internal services.
+- The `maintenance` container calls `/api/cron/embeddings` hourly, to catch up on passages that couldn't be embedded straight away.
 
 ## How access codes work
 

@@ -12,7 +12,7 @@
     "db:migrate": "tsx scripts/migrate.ts",
     "db:seed": "tsx scripts/seed.ts",
     "create-superadmin": "tsx scripts/create-superadmin.ts",
-    "test": "tsx --test tests/*.test.ts",
+    "test": "tsx --conditions=react-server --test tests/*.test.ts",
     "build:scripts": "esbuild scripts/migrate.ts scripts/seed.ts scripts/create-superadmin.ts --bundle --platform=node --target=node20 --format=cjs --outdir=dist-scripts --external:pg-native --log-level=warning"
   },
   "engines": {
@@ -28,7 +28,9 @@
     "marked": "^18.4.4",
     "next": "^16.5.3",
     "nodemailer": "^11.1.0",
+    "onnxruntime-node": "^1.31.1",
     "pdf-lib": "^1.17.1",
+    "pdfjs-dist": "^5.7.284",
     "pg": "^8.23.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
