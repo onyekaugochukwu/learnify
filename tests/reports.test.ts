@@ -48,3 +48,14 @@ test("durations read naturally", () => {
   assert.equal(fmtDuration(3600 * 38 + 38 * 60), "38 h 38 min");
   assert.equal(fmtDuration(7200), "2 h");
 });
+
+test("insights: the biggest drop needs a real fall and enough learners; frequent words skip filler", async () => {
+  process.env.DATABASE_URL ??= "postgres://localhost/unused";
+  const { biggestDrop, topTerms } = await import("../src/lib/reports/insights");
+  const l = (id: string, completed: number) => ({ lessonId: id, title: id, type: "TEXT", module: "m", opened: 0, completed, avgSeconds: null, comments: 0 });
+  assert.equal(biggestDrop([l("a", 40), l("b", 36), l("c", 20), l("d", 18)], 42), "c");
+  assert.equal(biggestDrop([l("a", 40), l("b", 36), l("c", 33)], 42), null, "small dips aren't flagged");
+  assert.equal(biggestDrop([l("a", 2), l("b", 0)], 2), null, "too few learners to tell");
+  assert.deepEqual(topTerms(["Please explain VLOOKUP", "VLOOKUP returns #N/A", "help with pivot tables", "What is a pivot table?"]), ["pivot", "vlookup"]);
+  assert.deepEqual(topTerms(["one odd question"]), []);
+});

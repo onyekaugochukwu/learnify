@@ -183,6 +183,12 @@ Each person gets a relay login that lasts 12 hours, made from `TURN_SECRET`, so 
   - Huddles and code-alongs with attendance, and the AI tutor and drafted replies.
 - **CSV downloads** for every table and the timeline. Cells that a spreadsheet would run as formulas are neutralised.
 
+**Course → Insights** (admins and the course's instructor):
+- **Where learners stop:** lesson by lesson, the share of learners who completed it. The biggest drop is marked.
+- **Hardest quiz questions**, from learners' first attempts, with the wrong answer chosen most.
+- **What learners ask the AI tutor**, grouped by lesson, with frequent words. Learners' names are left out.
+- **Assignments:** submitted, graded, average grade and time to grade.
+
 The Students page also shows each learner's last activity and time per course.
 
 ## Learner activity (for reports)
