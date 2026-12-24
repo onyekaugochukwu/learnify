@@ -173,7 +173,7 @@ export default async function ReportsPage({ params, searchParams }: { params: Pr
               {courseRows.map((c) => (
                 <tr key={c.id}>
                   <th scope="row" className={`${td} text-left font-semibold`}>
-                    <Link href={p(`/courses/${c.id}`)} className="hover:underline">{c.title}</Link>
+                    <Link href={p(`/courses/${c.id}/insights?${filterQuery({ ...scope, courseId: null, batchId: null })}`)} className="hover:underline">{c.title}</Link>
                     <span className="block text-xs font-normal text-muted">{c.lessons} lessons · {c.enrolledEver} enrolled ever</span>
                   </th>
                   <td className={num}>{c.activeAccess}</td>

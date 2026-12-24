@@ -5,7 +5,7 @@ import { Badge, LinkButton, cx } from "@/components/ui";
 import type { Course } from "@/db/schema";
 import { schoolPath } from "@/lib/tenancy";
 
-export function CourseHeader({ slug, course, active }: { slug: string; course: Course; active: "curriculum" | "settings" | "knowledge" }) {
+export function CourseHeader({ slug, course, active }: { slug: string; course: Course; active: "curriculum" | "settings" | "knowledge" | "insights" }) {
   const base = schoolPath(slug, `/admin/courses/${course.id}`);
   return (
     <div className="flex flex-col gap-5">
@@ -31,6 +31,7 @@ export function CourseHeader({ slug, course, active }: { slug: string; course: C
           ["curriculum", "Curriculum", base],
           ["settings", "Details, cover & certificate", `${base}/settings`],
           ["knowledge", "Knowledge base", `${base}/knowledge`],
+          ["insights", "Insights", `${base}/insights`],
         ].map(([id, label, href]) => (
           <Link key={id} role="tab" aria-selected={active === id} href={href} className={cx("px-3.5 py-2.5 text-sm", active === id ? "border-b-2 border-[var(--accent)] font-semibold" : "text-muted")}>
             {label}
