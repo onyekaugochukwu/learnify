@@ -81,3 +81,22 @@ export function fmtDuration(seconds: number | null | undefined): string {
 }
 
 export const pctText = (part: number, whole: number) => (whole > 0 ? `${Math.round((part / whole) * 100)}%` : "—");
+
+/** "24 Dec", "w/c 22 Dec" or "Dec 2026" for a period that starts on `bucket` (YYYY-MM-DD). */
+export function periodLabel(bucket: string, b: Bucket) {
+  const d = new Date(`${bucket}T12:00:00Z`);
+  const day = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", timeZone: "UTC" }).format(d);
+  if (b === "day") return day;
+  if (b === "week") return `w/c ${day}`;
+  return new Intl.DateTimeFormat("en-GB", { month: "short", year: "numeric", timeZone: "UTC" }).format(d);
+}
+
+/** Whether a period ended before activity tracking began, so it has no activity figures (blank, not zero). */
+export function beforeTracking(bucket: string, b: Bucket, since: Date | null): boolean {
+  if (!since) return true;
+  const end = new Date(`${bucket}T00:00:00Z`);
+  if (b === "day") end.setUTCDate(end.getUTCDate() + 1);
+  else if (b === "week") end.setUTCDate(end.getUTCDate() + 7);
+  else end.setUTCMonth(end.getUTCMonth() + 1);
+  return end <= since;
+}

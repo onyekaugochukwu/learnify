@@ -6,20 +6,12 @@ import { FilterBar } from "@/components/reports/filter-bar";
 import { Badge, Card, PageTitle } from "@/components/ui";
 import { env } from "@/lib/env";
 import { fmtDate, fmtDateTime } from "@/lib/format";
-import { RANGES, filterQuery, fmtDuration, parseFilters, pctText, type Bucket } from "@/lib/reports/filters";
+import { RANGES, filterQuery, fmtDuration, parseFilters, pctText, periodLabel, beforeTracking } from "@/lib/reports/filters";
 import { atRisk, batchTable, courseTable, liveSessions, series, summary } from "@/lib/reports/queries";
 import { reportScope } from "@/lib/reports/scope";
 import { isAdminRole, requireSchoolRole, schoolPath } from "@/lib/tenancy";
 
 export const metadata = { title: "Reports" };
-
-function periodLabel(bucket: string, b: Bucket) {
-  const d = new Date(`${bucket}T12:00:00Z`);
-  const day = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", timeZone: "UTC" }).format(d);
-  if (b === "day") return day;
-  if (b === "week") return `w/c ${day}`;
-  return new Intl.DateTimeFormat("en-GB", { month: "short", year: "numeric", timeZone: "UTC" }).format(d);
-}
 
 function Tile({ value, label, note, testId }: { value: string | number; label: string; note?: string; testId?: string }) {
   return (
@@ -72,16 +64,8 @@ export default async function ReportsPage({ params, searchParams }: { params: Pr
     db.execute(sql`select min(first_at) as since from lesson_activity where school_id = ${school.id}::uuid`).then((r) => r.rows as { since: string | null }[]),
   ]);
   const trackedSince = since ? new Date(since) : null;
-  // Periods that ended before activity tracking began have no activity figures: leave them blank, not zero.
-  const next = (b: string) => {
-    const d = new Date(`${b}T00:00:00Z`);
-    if (scope.bucket === "day") d.setUTCDate(d.getUTCDate() + 1);
-    else if (scope.bucket === "week") d.setUTCDate(d.getUTCDate() + 7);
-    else d.setUTCMonth(d.getUTCMonth() + 1);
-    return d;
-  };
   const data = points.map((pt) => {
-    const untracked = !trackedSince || next(pt.bucket) <= trackedSince;
+    const untracked = beforeTracking(pt.bucket, scope.bucket, trackedSince);
     return { ...pt, activeLearners: untracked ? null : pt.activeLearners, hours: untracked ? null : pt.hours, label: periodLabel(pt.bucket, scope.bucket) };
   });
   const partial = !trackedSince || trackedSince > scope.from;

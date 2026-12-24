@@ -59,3 +59,29 @@ test("insights: the biggest drop needs a real fall and enough learners; frequent
   assert.deepEqual(topTerms(["Please explain VLOOKUP", "VLOOKUP returns #N/A", "help with pivot tables", "What is a pivot table?"]), ["pivot", "vlookup"]);
   assert.deepEqual(topTerms(["one odd question"]), []);
 });
+
+test("learner streak: today or yesterday keeps it alive; a gap ends it", async () => {
+  const { streakFrom } = await import("../src/lib/reports/learner");
+  assert.equal(streakFrom(["2026-12-22", "2026-12-23", "2026-12-24"], "2026-12-24"), 3);
+  assert.equal(streakFrom(["2026-12-22", "2026-12-23"], "2026-12-24"), 2, "not studied yet today");
+  assert.equal(streakFrom(["2026-12-20", "2026-12-22"], "2026-12-24"), 0);
+  assert.equal(streakFrom([], "2026-12-24"), 0);
+});
+
+test("learner pace: lessons a week needed before access ends", async () => {
+  const { paceFor } = await import("../src/lib/reports/learner");
+  assert.deepEqual(paceFor(6, 14, 4), { needed: 3, onTrack: true });
+  assert.deepEqual(paceFor(6, 7, 2), { needed: 6, onTrack: false });
+  assert.deepEqual(paceFor(0, 3, 0), { needed: 0, onTrack: true });
+  assert.equal(paceFor(3, 0, 0).needed, 21, "last day: everything in a day");
+});
+
+test("periods before tracking began are blank", async () => {
+  const { beforeTracking } = await import("../src/lib/reports/filters");
+  const since = new Date("2026-09-05T10:00:00Z");
+  assert.equal(beforeTracking("2026-08-01", "month", since), true);
+  assert.equal(beforeTracking("2026-09-01", "month", since), false, "the month tracking began has partial data");
+  assert.equal(beforeTracking("2026-09-04", "day", since), true);
+  assert.equal(beforeTracking("2026-09-05", "day", since), false);
+  assert.equal(beforeTracking("2026-09-01", "week", null), true);
+});
