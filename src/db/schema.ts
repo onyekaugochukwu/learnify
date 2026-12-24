@@ -316,6 +316,9 @@ export const comments = pgTable(
     userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
     parentId: uuid("parent_id"),
     body: text("body").notNull(),
+    /** Replies drafted by AI and approved by a staff member (userId) show a label and their sources. */
+    aiAssisted: boolean("ai_assisted").notNull().default(false),
+    citations: jsonb("citations").$type<Citation[]>().notNull().default([]),
     deletedAt: ts("deleted_at"),
     createdAt: createdAt(),
   },
@@ -442,9 +445,19 @@ export type TutorSettings = {
 };
 
 /** School-level AI behaviour (the tutor now; drafted replies later). */
+export type DraftSettings = {
+  /** Draft a reply when a student starts a discussion thread. */
+  enabled: boolean;
+  /** How long a reviewer's claim lasts before someone else may take the draft. */
+  claimMinutes: number;
+  /** Drafts per school per rolling 24 hours (0 = no limit). */
+  dailyLimit: number;
+};
+
 export const aiSettings = pgTable("ai_settings", {
   schoolId: uuid("school_id").primaryKey().references(() => schools.id, { onDelete: "cascade" }),
   tutor: jsonb("tutor").$type<Partial<TutorSettings>>().notNull().default({}),
+  drafts: jsonb("drafts").$type<Partial<DraftSettings>>().notNull().default({}),
   updatedAt: ts("updated_at").notNull().defaultNow(),
 });
 
@@ -519,6 +532,35 @@ export const aiUsage = pgTable(
     createdAt: createdAt(),
   },
   (t) => [index("ai_usage_school_idx").on(t.schoolId, t.kind, t.createdAt), index("ai_usage_user_idx").on(t.userId, t.kind, t.createdAt)],
+);
+
+/* ───────────── AI-drafted discussion replies ───────────── */
+
+export const draftStatus = pgEnum("draft_status", ["DRAFTING", "READY", "CLAIMED", "PUBLISHED", "REJECTED", "FAILED"]);
+
+/** A reply drafted for staff to review. Never shown to students until a staff member approves it. */
+export const discussionDrafts = pgTable(
+  "discussion_drafts",
+  {
+    id: id(),
+    schoolId: uuid("school_id").notNull().references(() => schools.id, { onDelete: "cascade" }),
+    courseId: uuid("course_id").notNull().references(() => courses.id, { onDelete: "cascade" }),
+    lessonId: uuid("lesson_id").notNull().references(() => lessons.id, { onDelete: "cascade" }),
+    questionId: uuid("question_id").notNull().unique().references(() => comments.id, { onDelete: "cascade" }),
+    status: draftStatus("status").notNull().default("DRAFTING"),
+    draft: text("draft"),
+    citations: jsonb("citations").$type<(Citation & { staffOnly?: boolean })[]>().notNull().default([]),
+    model: text("model"),
+    error: text("error"),
+    claimedById: uuid("claimed_by_id").references(() => users.id, { onDelete: "set null" }),
+    claimedAt: ts("claimed_at"),
+    decidedById: uuid("decided_by_id").references(() => users.id, { onDelete: "set null" }),
+    decidedAt: ts("decided_at"),
+    replyId: uuid("reply_id"),
+    createdAt: createdAt(),
+    updatedAt: ts("updated_at").notNull().defaultNow(),
+  },
+  (t) => [index("discussion_drafts_queue_idx").on(t.schoolId, t.status, t.createdAt)],
 );
 
 /* ───────────── Relations (for db.query) ───────────── */

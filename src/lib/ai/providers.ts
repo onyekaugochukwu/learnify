@@ -119,7 +119,7 @@ export async function listModels(c: { provider: string; baseUrl: string; apiKey:
 
 export async function chatComplete(c: ProviderConfig, system: string, messages: ChatMessage[], maxTokens = 1200): Promise<ChatResult> {
   if (c.provider === "mock") {
-    const q = ([...messages].reverse().find((m) => m.role === "user")?.content ?? "").split("\n\n--- COURSE MATERIAL ---")[0];
+    const q = ([...messages].reverse().find((m) => m.role === "user")?.content ?? "").split("\n\n--- COURSE MATERIAL ---")[0].replace(/^Student's question:\n/, "");
     const text =
       `**Demo answer.** This is the mock provider, used for testing. With a real model, the answer to ` +
       `"${q.slice(0, 200)}" would be written here from the course material [S1].`;
