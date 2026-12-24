@@ -1,10 +1,12 @@
 "use server";
 
-import { and, count, eq, isNull } from "drizzle-orm";
+import { and, count, eq, inArray, isNull } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
+import { after } from "next/server";
+import { generateDraft, queueDraft } from "@/lib/ai/drafts";
 import { redirect } from "next/navigation";
 import { db } from "@/db";
-import { comments, quizAttempts, quizQuestions, submissions, users } from "@/db/schema";
+import { comments, discussionDrafts, quizAttempts, quizQuestions, submissions, users } from "@/db/schema";
 import type { FormState } from "@/components/form";
 import { displayName, requireUser } from "@/lib/auth";
 import { env } from "@/lib/env";
@@ -132,7 +134,11 @@ export async function postCommentAction(_: FormState, fd: FormData): Promise<For
     if (!parent) parentId = null;
     else if (parent.parentId) parentId = parent.parentId; // keep threads one level deep
   }
-  await db.insert(comments).values({ lessonId, userId: user.id, parentId, body });
+  const [posted] = await db.insert(comments).values({ lessonId, userId: user.id, parentId, body }).returning();
+
+  // A student's new thread gets an AI-drafted reply for staff to review, if the school has it on.
+  const draftId = !ctx.staff && !parentId ? await queueDraft({ schoolId: ctx.school.id, courseId: ctx.course.id, lessonId, questionId: posted.id }) : null;
+  if (draftId) after(() => generateDraft(draftId));
 
   // Notify staff about new questions from students.
   if (!ctx.staff && !parentId && ctx.course.instructorId) {
@@ -141,8 +147,10 @@ export async function postCommentAction(_: FormState, fd: FormData): Promise<For
       await sendMail({
         to: inst.email,
         subject: `New question on “${ctx.lesson.title}”`,
-        lines: [`${displayName(user)} asked:`, body.slice(0, 600)],
-        action: { label: "Reply", url: `${env.appUrl}${lessonUrl(ctx, "?tab=discussion")}` },
+        lines: [`${displayName(user)} asked:`, body.slice(0, 600), ...(draftId ? ["An AI-drafted reply is waiting for you to review."] : [])],
+        action: draftId
+          ? { label: "Review the draft", url: `${env.appUrl}${schoolPath(ctx.school.slug, "/admin/review")}` }
+          : { label: "Reply", url: `${env.appUrl}${lessonUrl(ctx, "?tab=discussion")}` },
       });
   }
   revalidatePath(lessonUrl(ctx));
@@ -157,5 +165,10 @@ export async function deleteCommentAction(fd: FormData) {
   const ctx = await loadLessonContext(c.lessonId, user);
   if (!ctx || (c.userId !== user.id && !ctx.staff)) return;
   await db.update(comments).set({ deletedAt: new Date() }).where(eq(comments.id, id));
+  // A question that's gone doesn't need its draft any more.
+  await db
+    .update(discussionDrafts)
+    .set({ status: "REJECTED", decidedById: user.id, decidedAt: new Date(), updatedAt: new Date() })
+    .where(and(eq(discussionDrafts.questionId, id), inArray(discussionDrafts.status, ["DRAFTING", "READY", "CLAIMED", "FAILED"])));
   revalidatePath(lessonUrl(ctx));
 }

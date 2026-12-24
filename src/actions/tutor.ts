@@ -89,7 +89,7 @@ export async function escalateAction(input: { answerId: string; note?: string })
         to: s.email,
         subject: `${user.firstName} asked for help in ${course.title}`,
         lines: [`${displayName(user)} wants a person to check an AI tutor answer.`, `Question: ${q?.body.slice(0, 500) ?? ""}`, ...(note ? [`Their note: ${note}`] : [])],
-        action: { label: "Answer it", url: `${env.appUrl}${schoolPath(school.slug, "/admin/tutor")}` },
+        action: { label: "Answer it", url: `${env.appUrl}${schoolPath(school.slug, "/admin/review?tab=tutor")}` },
       }),
     ),
   );
@@ -114,7 +114,7 @@ async function escalationForStaff(slug: string, id: string) {
 /** A plain form with a redirect: the answered question leaves the queue, so the notice shows at the top. */
 export async function replyEscalationAction(fd: FormData) {
   const slug = String(fd.get("school"));
-  const back = (q: string) => redirect(schoolPath(slug, `/admin/tutor?${q}`));
+  const back = (q: string) => redirect(schoolPath(slug, `/admin/review?tab=tutor&${q}`));
   let ctx;
   try {
     ctx = await escalationForStaff(slug, String(fd.get("escalationId")));
@@ -148,7 +148,7 @@ export async function closeEscalationAction(fd: FormData) {
   const slug = String(fd.get("school"));
   const ctx = await escalationForStaff(slug, String(fd.get("escalationId")));
   await db.update(tutorEscalations).set({ status: "CLOSED", handledById: ctx.user.id, handledAt: new Date() }).where(eq(tutorEscalations.id, ctx.e.id));
-  revalidatePath(schoolPath(slug, "/admin/tutor"));
+  revalidatePath(schoolPath(slug, "/admin/review"));
 }
 
 export async function saveTutorSettingsAction(_: FormState, fd: FormData): Promise<FormState> {

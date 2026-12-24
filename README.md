@@ -51,9 +51,14 @@ Schools sell access however they like (bank transfer, cash, POS). Then they hand
 - **AI tutor** (turned on per school under AI settings):
   - A private chat in every lesson for students with active access. It answers from that course's knowledge base, with numbered sources linking to the lesson, the PDF page or the web page, and writes maths with KaTeX.
   - Every answer is labelled as an unchecked AI answer.
-  - **Ask my instructor** sends the question and the AI's answer to the instructor's **Tutor questions** queue. Their reply appears in the student's chat and is emailed.
+  - **Ask my instructor** sends the question and the AI's answer to the instructor, under **AI review → Tutor questions**. Their reply appears in the student's chat and is emailed.
   - Limits: answers per student per day, an optional school-wide daily cap to control the bill, and optional web search with its own per-student cap.
   - Staff can read every tutor chat, and students are told so.
+- **AI-drafted discussion replies** (turned on per school under AI settings):
+  - When a student starts a lesson discussion, the AI drafts a reply from the course material, including staff-only sources such as answer keys.
+  - The draft appears under **AI review** for staff only. A reviewer presses **Review** to claim it, and others see who has it until the claim expires.
+  - The reviewer then either approves it as-is or edited, or rejects it and optionally posts their own answer. **Nothing is posted without approval.**
+  - Approved replies post under the reviewer's name, labelled "Drafted with AI · checked by …", with their sources. Markers for staff-only sources are removed automatically, and the student is emailed.
 
 ## Architecture
 
