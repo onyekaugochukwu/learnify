@@ -9,6 +9,10 @@ import { displayName, requireSuperAdmin } from "@/lib/auth";
 import { fmtDate, relative } from "@/lib/format";
 import { fileUrl } from "@/lib/storage";
 import { schoolPath } from "@/lib/tenancy";
+import { ReportChart } from "@/components/reports/chart";
+import { FilterBar } from "@/components/reports/filter-bar";
+import { RANGES, parseFilters, periodLabel } from "@/lib/reports/filters";
+import { platformReport } from "@/lib/reports/platform";
 
 export const metadata = { title: "Platform admin" };
 
@@ -19,10 +23,10 @@ const TABS = [
   ["REJECTED", "Rejected"],
 ] as const;
 
-export default async function PlatformPage({ searchParams }: { searchParams: Promise<{ tab?: string; q?: string }> }) {
+export default async function PlatformPage({ searchParams }: { searchParams: Promise<{ tab?: string; q?: string; range?: string; from?: string; to?: string }> }) {
   await requireSuperAdmin();
   const sp = await searchParams;
-  const tab = (TABS.find(([t]) => t === sp.tab)?.[0] ?? (sp.tab === "users" ? "users" : "PENDING")) as (typeof TABS)[number][0] | "users";
+  const tab = (TABS.find(([t]) => t === sp.tab)?.[0] ?? (sp.tab === "users" || sp.tab === "insights" ? sp.tab : "PENDING")) as (typeof TABS)[number][0] | "users" | "insights";
   const counts = await db.select({ status: schools.status, n: count() }).from(schools).groupBy(schools.status);
   const n = (s: string) => Number(counts.find((c) => c.status === s)?.n ?? 0);
 
@@ -38,9 +42,10 @@ export default async function PlatformPage({ searchParams }: { searchParams: Pro
             {label} ({n(t)})
           </Link>
         ))}
+        <Link role="tab" aria-selected={tab === "insights"} href="/platform?tab=insights" className={cx("px-3.5 py-2.5 text-sm", tab === "insights" ? "border-b-2 border-brand font-semibold" : "text-muted")}>Insights</Link>
         <Link role="tab" aria-selected={tab === "users"} href="/platform?tab=users" className={cx("px-3.5 py-2.5 text-sm", tab === "users" ? "border-b-2 border-brand font-semibold" : "text-muted")}>Users</Link>
       </div>
-      {tab === "users" ? <Users q={sp.q} /> : <SchoolList status={tab} />}
+      {tab === "users" ? <Users q={sp.q} /> : tab === "insights" ? <PlatformInsights sp={sp} /> : <SchoolList status={tab} />}
     </main>
   );
 }
@@ -130,5 +135,76 @@ async function Users({ q }: { q?: string }) {
         ))}
       </Card>
     </>
+  );
+}
+
+async function PlatformInsights({ sp }: { sp: Record<string, string | undefined> }) {
+  const f = parseFilters({ range: "30d", ...sp });
+  const { totals: t, series, schools: list } = await platformReport(f);
+  const data = series.map((p) => ({ ...p, label: periodLabel(p.bucket, f.bucket) }));
+  const per = f.bucket === "day" ? "day" : f.bucket === "week" ? "week" : "month";
+  const th = "border-b border-line-soft bg-[#FAF9F6] px-3 py-2.5 text-left text-xs font-semibold tracking-[0.04em] text-muted uppercase";
+  const td = "border-b border-line-soft px-3 py-2.5";
+  const num = `${td} text-right tabular-nums`;
+  return (
+    <div className="flex flex-col gap-5" data-testid="platform-insights">
+      <div>
+        <FilterBar ranges={RANGES} range={f.range} from={f.from.toISOString().slice(0, 10)} to={f.to.toISOString().slice(0, 10)} courses={[]} course="" batches={[]} batch="" extra={{ tab: "insights" }} />
+      </div>
+      <div className="grid grid-cols-[repeat(auto-fit,minmax(170px,1fr))] gap-3">
+        {[
+          [t.active_schools, "Active schools", t.pending_schools ? `${t.pending_schools} waiting for approval` : "None waiting"],
+          [t.learners_with_access, "Learners with access now", "Across all schools"],
+          [t.redemptions, "Codes redeemed", "In this period"],
+          [t.active_learners, "Active learners", "Opened a lesson in this period"],
+          [t.lessons, "Lessons completed", "In this period"],
+          [t.new_accounts, "New accounts", "In this period"],
+          [t.ai_tokens.toLocaleString("en-GB"), "AI tokens used", "Schools pay their own providers"],
+        ].map(([v, l, n]) => (
+          <Card key={String(l)} className="p-4" data-testid="platform-tile">
+            <p className="font-display text-[26px] leading-tight font-semibold tabular-nums">{typeof v === "number" ? v.toLocaleString("en-GB") : v}</p>
+            <p className="text-sm font-semibold">{l}</p>
+            <p className="text-xs text-muted">{n}</p>
+          </Card>
+        ))}
+      </div>
+      <div className="grid gap-4 lg:grid-cols-2">
+        <ReportChart title="Codes redeemed" description={`All schools, per ${per}`} data={data} series={[{ key: "redemptions", label: "Codes redeemed" }]} />
+        <ReportChart title="Active learners" description={`All schools, per ${per}`} data={data} series={[{ key: "active", label: "Active learners" }]} kind="line" />
+      </div>
+      <Card className="overflow-x-auto">
+        <table className="w-full min-w-[820px] border-collapse text-sm" data-testid="platform-schools">
+          <thead>
+            <tr>
+              <th scope="col" className={th}>School</th>
+              <th scope="col" className={`${th} text-right`}>Courses</th>
+              <th scope="col" className={`${th} text-right`}>With access</th>
+              <th scope="col" className={`${th} text-right`}>Redeemed</th>
+              <th scope="col" className={`${th} text-right`}>Active</th>
+              <th scope="col" className={`${th} text-right`}>Certificates</th>
+              <th scope="col" className={`${th} text-right`}>AI tokens</th>
+              <th scope="col" className={th}>Last learner visit</th>
+            </tr>
+          </thead>
+          <tbody>
+            {list.map((s) => (
+              <tr key={s.id}>
+                <th scope="row" className={`${td} text-left font-normal`}>
+                  <Link href={schoolPath(s.slug)} className="font-semibold hover:underline">{s.name}</Link>
+                  <span className="block text-xs text-muted">/s/{s.slug} · since {fmtDate(s.createdAt)}{s.status === "SUSPENDED" ? " · suspended" : ""}</span>
+                </th>
+                <td className={num}>{s.courses}</td>
+                <td className={num}>{s.withAccess}</td>
+                <td className={num}>{s.redemptions}</td>
+                <td className={num}>{s.active}</td>
+                <td className={num}>{s.certificates}</td>
+                <td className={num}>{s.aiTokens.toLocaleString("en-GB")}</td>
+                <td className={td}>{s.lastLearner ? relative(s.lastLearner) : "—"}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </Card>
+    </div>
   );
 }

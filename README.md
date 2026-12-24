@@ -189,6 +189,13 @@ Each person gets a relay login that lasts 12 hours, made from `TURN_SECRET`, so 
 - **What learners ask the AI tutor**, grouped by lesson, with frequent words. Learners' names are left out.
 - **Assignments:** submitted, graded, average grade and time to grade.
 
+**Learners** see **Your progress** on their dashboard:
+- A learning streak, lessons this week, time learning in the last 7 days, quiz average and certificates.
+- A chart of lessons per week over the last 8 weeks.
+- For each course, how many lessons a week will finish it before access ends, and whether their recent pace gets there.
+
+**Super-admins** get **Platform admin → Insights**: totals across schools, codes redeemed and active learners over time, and one row per school (courses, learners with access, redemptions, activity, certificates, AI tokens, last learner visit).
+
 The Students page also shows each learner's last activity and time per course.
 
 ## Learner activity (for reports)

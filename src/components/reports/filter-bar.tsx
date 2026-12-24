@@ -15,6 +15,7 @@ export function FilterBar({
   course,
   batches,
   batch,
+  extra = {},
 }: {
   ranges: Record<string, string>;
   range: string;
@@ -24,6 +25,8 @@ export function FilterBar({
   course: string;
   batches: Option[];
   batch: string;
+  /** Hidden fields to keep, such as the page's tab. */
+  extra?: Record<string, string>;
 }) {
   const form = useRef<HTMLFormElement>(null);
   const [custom, setCustom] = useState(range === "custom");
@@ -31,6 +34,9 @@ export function FilterBar({
   const sel = `${inputCls} !w-auto !py-1.5 text-sm`;
   return (
     <form ref={form} method="get" className="no-print flex flex-wrap items-end gap-3 rounded-[14px] border border-line bg-white p-3" aria-label="Report filters">
+      {Object.entries(extra).map(([k, v]) => (
+        <input key={k} type="hidden" name={k} value={v} />
+      ))}
       <label className="flex flex-col gap-1 text-xs font-semibold text-muted">
         Period
         <select

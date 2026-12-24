@@ -13,6 +13,9 @@ import { loadVisibleSchool, schoolPath } from "@/lib/tenancy";
 import { liveHuddles } from "@/lib/huddle/server";
 import { liveCodeAlongs } from "@/lib/pair/server";
 import { touchLastSeen } from "@/lib/activity";
+import { ReportChart } from "@/components/reports/chart";
+import { fmtDuration, periodLabel } from "@/lib/reports/filters";
+import { learnerProgress } from "@/lib/reports/learner";
 import { after } from "next/server";
 
 export const metadata = { title: "My courses" };
@@ -42,6 +45,7 @@ export default async function LearnHome({ params, searchParams }: { params: Prom
   const { quizzes, subs } = await recentResults(user.id, ids);
   const liveNow = await liveHuddles(active);
   const codingNow = await liveCodeAlongs(active);
+  const mine = rows.length ? await learnerProgress(user.id, school.id) : null;
 
   const activeCount = rows.filter((r) => accessState(r.e) === "active").length;
   const soon = rows.filter((r) => accessState(r.e) === "active" && daysLeft(r.e.expiresAt) <= 5).length;
@@ -138,6 +142,50 @@ export default async function LearnHome({ params, searchParams }: { params: Prom
             );
           })}
         </div>
+      )}
+
+      {mine && (
+        <section className="flex flex-col gap-3" aria-labelledby="your-progress" data-testid="your-progress">
+          <h2 id="your-progress" className="text-lg font-semibold">Your progress</h2>
+          <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)]">
+            <div className="flex flex-col gap-3">
+              <div className="grid grid-cols-2 gap-3">
+                {[
+                  [mine.streak ? `${mine.streak} ${mine.streak === 1 ? "day" : "days"}` : "—", "Learning streak", mine.streak ? "Days in a row with a lesson" : "Open a lesson today to start one"],
+                  [String(mine.weeks.at(-1)?.lessons ?? 0), "Lessons this week", `${mine.weeks.reduce((n, w) => n + w.lessons, 0)} in the last 8 weeks`],
+                  [fmtDuration(mine.seconds7d), "Time learning", "Last 7 days"],
+                  [mine.quizAvg === null ? "—" : `${Math.round(mine.quizAvg)}%`, "Quiz average", mine.certificates ? `${mine.certificates} ${mine.certificates === 1 ? "certificate" : "certificates"} earned` : "Across all your quizzes here"],
+                ].map(([v, l, n]) => (
+                  <Card key={l} className="p-4" data-testid="progress-tile">
+                    <p className="font-display text-[24px] leading-tight font-semibold tabular-nums">{v}</p>
+                    <p className="text-sm font-semibold">{l}</p>
+                    <p className="text-xs text-muted">{n}</p>
+                  </Card>
+                ))}
+              </div>
+              {mine.courses.filter((c) => c.left > 0).map((c) => (
+                <Card key={c.id} className="flex flex-col gap-1 p-4 text-sm" data-testid="pace">
+                  <p className="font-semibold">{c.title}</p>
+                  <p className="text-muted">
+                    {c.left} {c.left === 1 ? "lesson" : "lessons"} left · {c.daysLeft} {c.daysLeft === 1 ? "day" : "days"} of access left
+                  </p>
+                  <p className={c.onTrack ? "text-[#0B5A4D]" : "text-[#8A5A00]"}>
+                    {c.onTrack
+                      ? `You’re on track: about ${c.needed} ${c.needed === 1 ? "lesson" : "lessons"} a week finishes before your access ends.`
+                      : `To finish in time, aim for about ${c.needed} ${c.needed === 1 ? "lesson" : "lessons"} a week. You’ve been doing ${Math.round(c.perWeek * 10) / 10}.`}
+                  </p>
+                </Card>
+              ))}
+            </div>
+            <ReportChart
+              title="Lessons completed"
+              description="Per week, last 8 weeks"
+              data={mine.weeks.map((w) => ({ label: periodLabel(w.week, "week"), lessons: w.lessons }))}
+              series={[{ key: "lessons", label: "Lessons" }]}
+              testId="chart-my-lessons"
+            />
+          </div>
+        </section>
       )}
 
       <div className="flex flex-wrap gap-5">
