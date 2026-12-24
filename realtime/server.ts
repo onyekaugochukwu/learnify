@@ -1,5 +1,5 @@
 /**
- * Learnify's realtime service: WebSocket signalling for live huddles (and code-alongs later).
+ * Learnify's realtime service: WebSocket signalling for live huddles, and the shared editor for code-alongs.
  * Runs beside the Next.js app (docker compose service "realtime", port 3001) and shares its database
  * and APP_SECRET. Browsers connect with a short-lived pass the app gives them (lib/realtime/token.ts).
  */
@@ -10,6 +10,7 @@ import { Server } from "socket.io";
 import * as schema from "../src/db/schema";
 import { verifyRealtimeToken } from "../src/lib/realtime/token";
 import { closeStaleHuddles, registerHuddleEvents } from "./huddles";
+import { closeStaleCodeAlongs, registerPairEvents } from "./pair";
 
 const port = Number(process.env.REALTIME_PORT ?? 3001);
 const pool = new Pool({ connectionString: process.env.DATABASE_URL, max: 5 });
@@ -28,7 +29,8 @@ const http = createServer((req, res) => {
 const io = new Server(http, {
   path: "/socket.io",
   serveClient: false,
-  maxHttpBufferSize: 1e6,
+  // Code-along output can carry a plot of a few hundred KB, and a data file goes runner-side only.
+  maxHttpBufferSize: 3e6,
   cors: { origin: origins.length ? origins : true, credentials: false },
 });
 
@@ -41,11 +43,13 @@ io.use((socket, next) => {
 
 io.on("connection", (socket) => {
   registerHuddleEvents(io, socket, db, socket.data.userId as string);
+  registerPairEvents(io, socket, db, socket.data.userId as string);
 });
 
 async function main() {
   if ((process.env.APP_SECRET ?? "").length < 16) throw new Error("APP_SECRET must be set (the same value as the app's).");
   await closeStaleHuddles(db);
+  await closeStaleCodeAlongs(db);
   http.listen(port, () => console.log(`[realtime] listening on :${port}`));
 }
 

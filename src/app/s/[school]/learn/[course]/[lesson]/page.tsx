@@ -23,13 +23,18 @@ import { embedUrl } from "@/lib/video";
 import { TutorPanel } from "@/components/tutor-panel";
 import { HuddleDock } from "@/components/huddle-dock";
 import { huddlesEnabled, liveHuddle, realtimeProps } from "@/lib/huddle/server";
+import { CodeAlong } from "@/components/pair/code-along";
+import { CopyCode } from "@/components/pair/copy-code";
+import { codeAlongsEnabled, liveCodeAlong, savedCodeAlong } from "@/lib/pair/server";
+import { LANG_NAME, type PairLang } from "@/lib/pair/config";
+import { setCodeAlongSharedAction } from "@/actions/code-along";
 import { chatHistory, tutorStatus } from "@/lib/ai/tutor";
 import { citationHref, toView } from "@/lib/ai/tutor-view";
 import { markCitations, renderRich } from "@/lib/ai/render";
 import type { Lesson } from "@/db/schema";
 
 type Params = { school: string; course: string; lesson: string };
-type Search = { tab?: string; attempt?: string; error?: string; retake?: string; tutor?: string; huddle?: string };
+type Search = { tab?: string; attempt?: string; error?: string; retake?: string; tutor?: string; huddle?: string; codealong?: string; ok?: string };
 
 export default async function LessonPage({ params, searchParams }: { params: Promise<Params>; searchParams: Promise<Search> }) {
   const { school: slug, course: cslug, lesson: lessonId } = await params;
@@ -57,7 +62,10 @@ export default async function LessonPage({ params, searchParams }: { params: Pro
   const done = user ? await completedLessonIds(user.id, flat.map((l) => l.id)) : new Set<string>();
   const pctDone = flat.length ? Math.round((done.size / flat.length) * 100) : 0;
   const tutor = user && canParticipate ? await tutorStatus(school.id, user.id) : null;
-  const huddle = user && canParticipate && huddlesEnabled() ? { ...realtimeProps(user), live: !!(await liveHuddle(course.id)), canLead: isAdminRole(role) || (role === "INSTRUCTOR" && course.instructorId === user.id) } : null;
+  const canLead = isAdminRole(role) || (role === "INSTRUCTOR" && course.instructorId === user?.id);
+  const huddle = user && canParticipate && huddlesEnabled() ? { ...realtimeProps(user), live: !!(await liveHuddle(course.id)), canLead } : null;
+  const codeAlong = user && canParticipate && codeAlongsEnabled() ? { ...realtimeProps(user), live: !!(await liveCodeAlong(course.id)), canLead } : null;
+  const savedCode = canView && codeAlongsEnabled() ? await savedCodeAlong(lesson.id, canLead) : null;
   const tutorHistory = tutor?.enabled ? (await chatHistory(user!.id, course.id)).map((m) => toView(m, slug, cslug)) : [];
   const p = (x = "") => schoolPath(slug, x);
   const lessonHref = (id: string, q = "") => p(`/learn/${cslug}/${id}${q}`);
@@ -89,6 +97,18 @@ export default async function LessonPage({ params, searchParams }: { params: Pro
               canLead={huddle.canLead}
               initialLive={huddle.live}
               autoJoin={sp.huddle === "1"}
+            />
+          )}
+          {codeAlong && (
+            <CodeAlong
+              url={codeAlong.url}
+              token={codeAlong.token}
+              me={codeAlong.me}
+              courseId={course.id}
+              lessonId={lesson.id}
+              canLead={codeAlong.canLead}
+              initialActive={codeAlong.live}
+              autoJoin={sp.codealong === "1"}
             />
           )}
           {tutor?.enabled && (
@@ -181,6 +201,32 @@ export default async function LessonPage({ params, searchParams }: { params: Pro
                   <QuizBlock lesson={lesson} userId={user?.id ?? null} canParticipate={canParticipate} staff={staff} sp={sp} hrefBase={lessonHref(lesson.id)} />
                 )}
                 {lesson.type === "ASSIGNMENT" && <AssignmentBlock lesson={lesson} userId={user?.id ?? null} canParticipate={canParticipate} />}
+
+                {savedCode && (
+                  <Card className="flex flex-col gap-3 p-5" id="code-along">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h2 className="grow font-display text-[17px] font-semibold">Code from the code-along</h2>
+                      <Badge tone="grey">{LANG_NAME[savedCode.lang as PairLang] ?? savedCode.lang}</Badge>
+                      <span className="text-xs text-muted">{fmtDate(savedCode.startedAt)}</span>
+                      {canLead && !savedCode.shared && <Badge tone="amber">Hidden from students</Badge>}
+                    </div>
+                    {sp.ok === "codealong-shared" && <Alert tone="ok">Students can see this code again.</Alert>}
+                    {sp.ok === "codealong-hidden" && <Alert tone="ok">Hidden from students. Only staff see it now.</Alert>}
+                    <pre className="max-h-[420px] overflow-auto rounded-lg border border-line bg-paper p-3.5 font-mono text-[13px] leading-relaxed" data-testid="saved-code">{savedCode.code}</pre>
+                    <div className="flex flex-wrap gap-2">
+                      <CopyCode code={savedCode.code} />
+                      {canLead && (
+                        <form action={setCodeAlongSharedAction}>
+                          <input type="hidden" name="school" value={slug} />
+                          <input type="hidden" name="id" value={savedCode.id} />
+                          <input type="hidden" name="shared" value={savedCode.shared ? "0" : "1"} />
+                          <input type="hidden" name="back" value={lessonHref(lesson.id)} />
+                          <SubmitButton variant="ghost" size="sm">{savedCode.shared ? "Hide from students" : "Show to students"}</SubmitButton>
+                        </form>
+                      )}
+                    </div>
+                  </Card>
+                )}
 
                 <Tabs lesson={lesson} tab={sp.tab} hrefBase={lessonHref(lesson.id)} canParticipate={canParticipate} userId={user?.id ?? null} schoolId={school.id} staff={staff} slug={slug} courseSlug={cslug} />
 

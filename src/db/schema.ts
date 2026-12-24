@@ -582,6 +582,27 @@ export const huddles = pgTable(
   (t) => [index("huddles_live_idx").on(t.courseId, t.endedAt)],
 );
 
+/** Code-alongs (PairPal): a shared code editor for a course, led by staff. The code is kept when it ends. */
+export const codeAlongs = pgTable(
+  "code_alongs",
+  {
+    id: id(),
+    schoolId: uuid("school_id").notNull().references(() => schools.id, { onDelete: "cascade" }),
+    courseId: uuid("course_id").notNull().references(() => courses.id, { onDelete: "cascade" }),
+    lessonId: uuid("lesson_id").references(() => lessons.id, { onDelete: "set null" }),
+    startedById: uuid("started_by_id").references(() => users.id, { onDelete: "set null" }),
+    lang: text("lang").notNull().default("python"),
+    sqlEngine: text("sql_engine"),
+    code: text("code").notNull().default(""),
+    /** Whether students see this session's code on the lesson afterwards. */
+    shared: boolean("shared").notNull().default(true),
+    startedAt: ts("started_at").notNull().defaultNow(),
+    endedAt: ts("ended_at"),
+    peakPeople: integer("peak_people").notNull().default(1),
+  },
+  (t) => [index("code_alongs_live_idx").on(t.courseId, t.endedAt), index("code_alongs_lesson_idx").on(t.lessonId, t.startedAt)],
+);
+
 /* ───────────── Relations (for db.query) ───────────── */
 
 export const usersRelations = relations(users, ({ many }) => ({

@@ -11,6 +11,7 @@ import { accessState, completedLessonIds, daysLeft, pct, progressForCourses } fr
 import { activeCourseIds, recentResults, studentEnrollments, upcomingLive } from "@/lib/student";
 import { loadVisibleSchool, schoolPath } from "@/lib/tenancy";
 import { liveHuddles } from "@/lib/huddle/server";
+import { liveCodeAlongs } from "@/lib/pair/server";
 
 export const metadata = { title: "My courses" };
 
@@ -37,6 +38,7 @@ export default async function LearnHome({ params, searchParams }: { params: Prom
   const live = (await upcomingLive(active)).slice(0, 4);
   const { quizzes, subs } = await recentResults(user.id, ids);
   const liveNow = await liveHuddles(active);
+  const codingNow = await liveCodeAlongs(active);
 
   const activeCount = rows.filter((r) => accessState(r.e) === "active").length;
   const soon = rows.filter((r) => accessState(r.e) === "active" && daysLeft(r.e.expiresAt) <= 5).length;
@@ -48,6 +50,13 @@ export default async function LearnHome({ params, searchParams }: { params: Prom
         <Link key={h.id} href={p(`/learn/${c.slug}?huddle=1`)} className="flex flex-wrap items-center gap-3 rounded-xl bg-[#B42318] px-4 py-3 text-sm font-semibold text-white hover:bg-[#912018]">
           <span className="h-2.5 w-2.5 animate-pulse rounded-full bg-white" aria-hidden="true" />
           Live now: a huddle in {c.title}
+          <span className="ml-auto underline">Join</span>
+        </Link>
+      ))}
+      {codingNow.map(({ a, c }) => (
+        <Link key={a.id} href={p(`/learn/${c.slug}${a.lessonId ? `/${a.lessonId}` : ""}?codealong=1`)} className="flex flex-wrap items-center gap-3 rounded-xl bg-ink px-4 py-3 text-sm font-semibold text-white hover:bg-black" data-testid="codealong-banner">
+          <span className="h-2.5 w-2.5 animate-pulse rounded-full bg-mint" aria-hidden="true" />
+          Live now: a code-along in {c.title}
           <span className="ml-auto underline">Join</span>
         </Link>
       ))}

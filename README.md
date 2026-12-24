@@ -67,6 +67,16 @@ Schools sell access however they like (bank transfer, cash, POS). Then they hand
 - Mute, camera, screen share, a full-window view, Leave, and **End for everyone** for staff.
 - A huddle ends when the last staff member leaves. Huddles aren't recorded.
 
+**Code-alongs** (staff-led, ported from Accord's PairPal)
+- A course's instructor or a school admin presses **Start code-along** in the lesson player. That opens a shared code editor in **Python**, **R** or **SQL** (SQLite, DuckDB or PostgreSQL), for up to 30 people.
+- **Joining:** students with access see **Code-along · Join** appear in their open lesson, and a **Live now** banner on their dashboard.
+- **Editing together:** everyone types in the same editor and sees everyone else's cursor with their name. Anyone can press **Run** (or Ctrl+Enter), and everyone sees the output: printed text, tables, plots, errors with plain-English hints, and `input()` questions that anyone can answer.
+- **Locking:** staff can tick **Lock editor for students** so students watch and follow instead of typing.
+- **Language and files:** staff pick the language. The host can add a data file (a CSV, say) for the code to read; in SQL it becomes a table.
+- **Afterwards:** when the code-along ends, its code is saved on the lesson as **Code from the code-along**, with a Copy button. Staff can hide it from students. Starting again on the same lesson picks the code up where it was left.
+- **Where code runs:** in the browser of the member of staff hosting the session, never on the server. Their browser opens [pycode](https://github.com/onyekaugochukwu/pycode), [arr](https://github.com/onyekaugochukwu/arr) or [dbify](https://github.com/onyekaugochukwu/dbify) in a hidden frame, so the same packages and hints are available as in those apps.
+- **Hosting:** staff can pass hosting to another member of staff. If the host leaves, it moves to the member of staff who has been there longest. The session ends when the last member of staff leaves.
+
 ## Architecture
 
 | Decision | Choice |
@@ -79,6 +89,7 @@ Schools sell access however they like (bank transfer, cash, POS). Then they hand
 | Access | Access codes → enrollments with `expiresAt`. Redeeming while still active **adds** the days on top. No payments anywhere |
 | Files | `STORAGE_DRIVER=local` (Docker volume) or `s3` (Cloudflare R2, AWS S3, MinIO). Every file goes through `/api/files/…`, which checks permissions first |
 | Email | Any SMTP server. Without one, emails print to the log |
+| Code-alongs | Yjs shared document kept by the realtime service, CodeMirror 6 editor with everyone's cursors. Code runs in the host's browser through the pycode / arr / dbify runner protocol (postMessage). Sessions and final code in `code_alongs` |
 | Live huddles | WebRTC mesh in the browser (ported from Accord). A small Socket.IO service (`realtime/`, port 3001) only introduces people; it checks a short-lived pass signed with `APP_SECRET`. Optional coturn relay |
 | AI search | Postgres full-text search + embeddings, fused by reciprocal rank (ported from Accord). The built-in embedding model (bge-small-en-v1.5 on onnxruntime) downloads once (~35 MB) into the `models` volume |
 | Deploy | `docker compose`: app + Postgres + an hourly reminder job |
@@ -151,6 +162,12 @@ Huddle audio and video go directly between browsers; the server only introduces 
 3. Start the relay with `docker compose --profile huddles up -d`.
 
 Each person gets a relay login that lasts 12 hours, made from `TURN_SECRET`, so the secret never reaches a browser. The relay refuses to forward into private network ranges. To check it works, set `HUDDLE_RELAY_ONLY=1` for a while: every call then goes through the relay, and fails if the relay can't be reached.
+
+## Code-alongs: runners
+
+- **Where runners load from:** `PAIR_PYTHON_URL`, `PAIR_R_URL` and `PAIR_SQL_URL`. They default to the public GitHub Pages copies of pycode, arr and dbify. To host them yourself, build those repos and point the settings at your copies; leave one empty to turn that language off.
+- **What a code-along needs:** the realtime service (see Live huddles above). Set `CODE_ALONGS_ENABLED=false` to hide code-alongs.
+- **Limits in an embedded frame:** pycode and arr can't stop running code cleanly, so **Stop** restarts the language and the variables are lost. R's `readline()` doesn't work in the frame. Python's `input()` works in Chrome and Edge.
 
 ## How access codes work
 
