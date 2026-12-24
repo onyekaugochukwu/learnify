@@ -19,7 +19,7 @@ export function CourseHeader({ slug, course, active }: { slug: string; course: C
         <div className="flex flex-wrap items-center gap-2">
           <Badge tone={course.status === "PUBLISHED" ? "green" : "grey"}>{course.status === "PUBLISHED" ? "Published" : "Draft"}</Badge>
           <LinkButton href={schoolPath(slug, `/learn/${course.slug}`)} variant="outline">Preview as student</LinkButton>
-          <LinkButton href={schoolPath(slug, `/learn/${course.slug}`)} variant="outline" title="Open the lesson player and press Start live huddle">Go live</LinkButton>
+          <LinkButton href={schoolPath(slug, `/learn/${course.slug}`)} variant="outline" title="Open the lesson player, then press Start live huddle or Start code-along">Go live</LinkButton>
           <form action={togglePublishAction}>
             <input type="hidden" name="courseId" value={course.id} />
             <SubmitButton variant={course.status === "PUBLISHED" ? "outline" : "primary"}>{course.status === "PUBLISHED" ? "Unpublish" : "Publish"}</SubmitButton>
