@@ -1,4 +1,5 @@
-import { relations, sql } from "drizzle-orm";
+import {
+ relations, sql } from "drizzle-orm";
 import {
   bigserial,
   boolean,
@@ -14,6 +15,7 @@ import {
   timestamp,
   uniqueIndex,
   uuid,
+  date,
 } from "drizzle-orm/pg-core";
 
 const id = () => uuid("id").primaryKey().defaultRandom();
@@ -97,6 +99,8 @@ export const memberships = pgTable(
     userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
     role: memberRole("role").notNull(),
     createdAt: createdAt(),
+    /** Last time this person used this school's learning pages (updated at most every few minutes). */
+    lastSeenAt: ts("last_seen_at"),
   },
   (t) => [uniqueIndex("memberships_school_user_uq").on(t.schoolId, t.userId)],
 );
@@ -651,3 +655,45 @@ export type Lesson = typeof lessons.$inferSelect;
 export type Module = typeof modules.$inferSelect;
 export type Role = (typeof memberRole.enumValues)[number];
 export type LessonType = (typeof lessonType.enumValues)[number];
+
+/* ───────────── Activity (for reports) ───────────── */
+
+/** One row per learner, lesson and day: when they opened it, how often, and roughly how long it was in view. */
+export const lessonActivity = pgTable(
+  "lesson_activity",
+  {
+    userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    lessonId: uuid("lesson_id").notNull().references(() => lessons.id, { onDelete: "cascade" }),
+    courseId: uuid("course_id").notNull().references(() => courses.id, { onDelete: "cascade" }),
+    schoolId: uuid("school_id").notNull().references(() => schools.id, { onDelete: "cascade" }),
+    day: date("day").notNull(),
+    views: integer("views").notNull().default(0),
+    /** Seconds the lesson was open in a visible tab, counted from heartbeats (at most 60 per beat). */
+    seconds: integer("seconds").notNull().default(0),
+    firstAt: ts("first_at").notNull().defaultNow(),
+    lastAt: ts("last_at").notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.userId, t.lessonId, t.day] }),
+    index("lesson_activity_course_day_idx").on(t.courseId, t.day),
+    index("lesson_activity_school_day_idx").on(t.schoolId, t.day),
+  ],
+);
+
+/** Who was in each huddle or code-along, and for how long. */
+export const liveAttendance = pgTable(
+  "live_attendance",
+  {
+    id: id(),
+    kind: text("kind").$type<"huddle" | "codealong">().notNull(),
+    /** huddles.id or code_alongs.id */
+    sessionId: uuid("session_id").notNull(),
+    schoolId: uuid("school_id").notNull().references(() => schools.id, { onDelete: "cascade" }),
+    courseId: uuid("course_id").notNull().references(() => courses.id, { onDelete: "cascade" }),
+    userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    staff: boolean("staff").notNull().default(false),
+    joinedAt: ts("joined_at").notNull().defaultNow(),
+    leftAt: ts("left_at"),
+  },
+  (t) => [index("live_attendance_session_idx").on(t.sessionId), index("live_attendance_course_idx").on(t.courseId, t.joinedAt)],
+);

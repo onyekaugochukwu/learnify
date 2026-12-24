@@ -10,6 +10,7 @@ import type { NodePgDatabase } from "drizzle-orm/node-postgres";
 import type { Server, Socket } from "socket.io";
 import * as s from "../src/db/schema";
 import { courseAccess } from "./access";
+import { attendEndAll, attendJoin, attendLeave } from "./attendance";
 
 type Media = { muted: boolean; video: boolean; screen: boolean };
 type Participant = Media & { userId: string; name: string; lead: boolean; socketId: string; joinedAt: number };
@@ -61,6 +62,7 @@ export function publicState(h: Huddle | undefined, courseId: string) {
 /** After a restart nobody is connected, so any huddle left open in the database has ended. */
 export async function closeStaleHuddles(db: NodePgDatabase<typeof s>) {
   await db.update(s.huddles).set({ endedAt: new Date() }).where(isNull(s.huddles.endedAt));
+  await attendEndAll(db);
 }
 
 export function registerHuddleEvents(io: Server, socket: Socket, db: NodePgDatabase<typeof s>, userId: string) {
@@ -69,6 +71,7 @@ export function registerHuddleEvents(io: Server, socket: Socket, db: NodePgDatab
   const finish = async (h: Huddle) => {
     huddles.delete(h.courseId);
     await db.update(s.huddles).set({ endedAt: new Date(), peakPeople: h.peak }).where(eq(s.huddles.id, h.id)).catch(() => undefined);
+    await attendEndAll(db, h.id);
   };
 
   const leave = async (courseId: string, reason: "left" | "disconnected" = "left") => {
@@ -76,6 +79,7 @@ export function registerHuddleEvents(io: Server, socket: Socket, db: NodePgDatab
     const me = h?.people.get(userId);
     if (!h || !me || me.socketId !== socket.id) return;
     h.people.delete(userId);
+    void attendLeave(db, h.id, userId);
     socket.leave(`huddle:${courseId}`);
     io.to(`huddle:${courseId}`).emit("huddle:left", { courseId, userId, reason });
     // Staff-led: it ends when the last member of staff leaves, or when everyone has gone.
@@ -129,6 +133,7 @@ export function registerHuddleEvents(io: Server, socket: Socket, db: NodePgDatab
       screen: false,
     });
     h.peak = Math.max(h.peak, h.people.size);
+    if (!previous) void attendJoin(db, { kind: "huddle", sessionId: h.id, schoolId: access.school.id, courseId, userId, staff: access.canLead });
     socket.join(`huddle:${courseId}`);
     socket.join(`course:${courseId}`);
     socket.to(`huddle:${courseId}`).emit("huddle:joined", { courseId, userId });

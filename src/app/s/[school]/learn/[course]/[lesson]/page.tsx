@@ -24,6 +24,9 @@ import { TutorPanel } from "@/components/tutor-panel";
 import { HuddleDock } from "@/components/huddle-dock";
 import { huddlesEnabled, liveHuddle, realtimeProps } from "@/lib/huddle/server";
 import { CodeAlong } from "@/components/pair/code-along";
+import { ActivityBeacon } from "@/components/activity-beacon";
+import { recordLessonView } from "@/lib/activity";
+import { after } from "next/server";
 import { CopyCode } from "@/components/pair/copy-code";
 import { codeAlongsEnabled, liveCodeAlong, savedCodeAlong } from "@/lib/pair/server";
 import { LANG_NAME, type PairLang } from "@/lib/pair/config";
@@ -66,6 +69,9 @@ export default async function LessonPage({ params, searchParams }: { params: Pro
   const huddle = user && canParticipate && huddlesEnabled() ? { ...realtimeProps(user), live: !!(await liveHuddle(course.id)), canLead } : null;
   const codeAlong = user && canParticipate && codeAlongsEnabled() ? { ...realtimeProps(user), live: !!(await liveCodeAlong(course.id)), canLead } : null;
   const savedCode = canView && codeAlongsEnabled() ? await savedCodeAlong(lesson.id, canLead) : null;
+  // Learner activity for reports (staff browsing isn't counted).
+  const tracked = !!user && !staff && canParticipate;
+  if (tracked) after(() => recordLessonView({ userId: user.id, lessonId: lesson.id, courseId: course.id, schoolId: school.id }).catch(() => undefined));
   const tutorHistory = tutor?.enabled ? (await chatHistory(user!.id, course.id)).map((m) => toView(m, slug, cslug)) : [];
   const p = (x = "") => schoolPath(slug, x);
   const lessonHref = (id: string, q = "") => p(`/learn/${cslug}/${id}${q}`);
@@ -99,6 +105,7 @@ export default async function LessonPage({ params, searchParams }: { params: Pro
               autoJoin={sp.huddle === "1"}
             />
           )}
+          {tracked && <ActivityBeacon lessonId={lesson.id} />}
           {codeAlong && (
             <CodeAlong
               url={codeAlong.url}
