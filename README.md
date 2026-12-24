@@ -169,6 +169,22 @@ Each person gets a relay login that lasts 12 hours, made from `TURN_SECRET`, so 
 - **What a code-along needs:** the realtime service (see Live huddles above). Set `CODE_ALONGS_ENABLED=false` to hide code-alongs.
 - **Limits in an embedded frame:** pycode and arr can't stop running code cleanly, so **Stop** restarts the language and the variables are lost. R's `readline()` doesn't work in the frame. Python's `input()` works in Chrome and Edge.
 
+## Reports
+
+**Admin → Reports** (owners, admins and instructors; instructors see only their own courses):
+- **Filters:** a period (last 7, 30 or 90 days, 12 months, or custom dates), a course, and a code batch.
+- **Access:** learners with access now, new learners, renewals (a learner's second or later code), active learners, and how many are at risk.
+- **Learning:** lessons completed, time in lessons, average quiz score and pass rate, assignments with average grade and grading time, and certificates.
+- **Charts** of the above over time, by day, week or month depending on the period. Each has hover details and a table view.
+- **Tables:**
+  - Courses: progress, finishers and time spent.
+  - **Learners at risk:** access ending within 7 days with under 80% done, or inactive for 7 days.
+  - Code batches: how many codes were used and renewed.
+  - Huddles and code-alongs with attendance, and the AI tutor and drafted replies.
+- **CSV downloads** for every table and the timeline. Cells that a spreadsheet would run as formulas are neutralised.
+
+The Students page also shows each learner's last activity and time per course.
+
 ## Learner activity (for reports)
 
 Learnify records a little learner activity so schools can see who is keeping up:

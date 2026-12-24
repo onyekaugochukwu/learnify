@@ -1,12 +1,13 @@
 import Link from "next/link";
-import { and, asc, desc, eq, gt, ilike, lte, or, type SQL } from "drizzle-orm";
+import { and, asc, desc, eq, gt, ilike, inArray, lte, max, or, sum, type SQL } from "drizzle-orm";
 import { extendEnrollmentAction, grantAccessAction, restoreEnrollmentAction, revokeEnrollmentAction } from "@/actions/access";
 import { db } from "@/db";
-import { bundles, courses, enrollments, users } from "@/db/schema";
+import { bundles, courses, enrollments, lessonActivity, users } from "@/db/schema";
 import { ActionForm, ConfirmButton, LinkLikeSubmit, SubmitButton } from "@/components/form";
 import { Badge, Card, Field, PageTitle, Select, btn, cx, inputCls } from "@/components/ui";
 import { displayName } from "@/lib/auth";
 import { fmtDate } from "@/lib/format";
+import { fmtDuration } from "@/lib/reports/filters";
 import { accessState, daysLeft, pct, progressForCourses } from "@/lib/learning";
 import { ADMIN_ROLES, requireSchoolRole, schoolPath } from "@/lib/tenancy";
 
@@ -49,6 +50,17 @@ export default async function StudentsPage({ params, searchParams }: { params: P
       for (const cid of cids) progress.set(`${uid}:${cid}`, pct(pr[cid]));
     }),
   );
+
+  // Last time each learner opened a lesson in each course, and time spent (from activity tracking).
+  const seen = new Map<string, { last: Date; seconds: number }>();
+  if (rows.length) {
+    const activity = await db
+      .select({ userId: lessonActivity.userId, courseId: lessonActivity.courseId, last: max(lessonActivity.lastAt), seconds: sum(lessonActivity.seconds) })
+      .from(lessonActivity)
+      .where(and(eq(lessonActivity.schoolId, school.id), inArray(lessonActivity.userId, [...byUser.keys()])))
+      .groupBy(lessonActivity.userId, lessonActivity.courseId);
+    for (const a of activity) if (a.last) seen.set(`${a.userId}:${a.courseId}`, { last: a.last, seconds: Number(a.seconds ?? 0) });
+  }
 
   const filter = (status: string | undefined, label: string) => {
     const qs = new URLSearchParams({ ...(sp.q ? { q: sp.q } : {}), ...(sp.course ? { course: sp.course } : {}), ...(status ? { status } : {}) });
@@ -111,7 +123,10 @@ export default async function StudentsPage({ params, searchParams }: { params: P
                 <tr key={e.id}>
                   <th scope="row" className="border-b border-line-soft px-3.5 py-3 text-left font-normal"><div className="font-semibold">{displayName(u)}</div><div className="text-xs text-muted">{u.email}</div></th>
                   <td className="border-b border-line-soft px-3.5 py-3">{c.title}<div className="text-xs text-muted">{e.source === "MANUAL" ? "Given by admin" : "Access code"}</div></td>
-                  <td className="border-b border-line-soft px-3.5 py-3">{progress.get(`${u.id}:${c.id}`) ?? 0}%</td>
+                  <td className="border-b border-line-soft px-3.5 py-3">
+                    {progress.get(`${u.id}:${c.id}`) ?? 0}%
+                    <div className="text-xs text-muted">{seen.get(`${u.id}:${c.id}`) ? `Last active ${fmtDate(seen.get(`${u.id}:${c.id}`)!.last)} · ${fmtDuration(seen.get(`${u.id}:${c.id}`)!.seconds)}` : "No activity recorded yet"}</div>
+                  </td>
                   <td className="border-b border-line-soft px-3.5 py-3">
                     {st === "active" ? (dl <= 5 ? <Badge tone="amber">Ends soon</Badge> : <Badge tone="green">Active</Badge>) : st === "revoked" ? <Badge tone="red">Revoked</Badge> : <Badge tone="grey">Ended</Badge>}
                     {e.revokedReason && <div className="mt-1 text-xs text-muted">{e.revokedReason}</div>}

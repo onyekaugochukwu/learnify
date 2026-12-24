@@ -1,0 +1,50 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { bucketFor, csvCell, filterQuery, fmtDuration, parseFilters, toCsv } from "../src/lib/reports/filters";
+
+const now = new Date("2026-12-24T12:00:00Z");
+const DAY = 86_400_000;
+
+test("ranges: presets, buckets, and bad input falls back to 30 days", () => {
+  const f = parseFilters({ range: "90d" }, now);
+  assert.equal(Math.round((now.getTime() - f.from.getTime()) / DAY), 90);
+  assert.equal(f.bucket, "week");
+  assert.equal(parseFilters({ range: "7d" }, now).bucket, "day");
+  assert.equal(parseFilters({ range: "12m" }, now).bucket, "month");
+  const bad = parseFilters({ range: "forever", course: "x' or 1=1", batch: ["a"] }, now);
+  assert.equal(bad.range, "30d");
+  assert.equal(bad.courseId, null, "only uuids are accepted as filters");
+  assert.equal(bad.batchId, null);
+  assert.equal(bucketFor(new Date(0), new Date(31 * DAY)), "day");
+  assert.equal(bucketFor(new Date(0), new Date(32 * DAY)), "week");
+});
+
+test("custom dates: inclusive end, never in the future, at most two years, and they round-trip", () => {
+  const f = parseFilters({ range: "custom", from: "2026-11-01", to: "2026-11-30" }, now);
+  assert.equal(f.from.toISOString(), "2026-11-01T00:00:00.000Z");
+  assert.equal(f.to.toISOString(), "2026-11-30T23:59:59.999Z");
+  assert.equal(parseFilters({ range: "custom", from: "2026-12-01", to: "2027-06-01" }, now).to.getTime(), now.getTime());
+  const long = parseFilters({ range: "custom", from: "2015-01-01", to: "2026-12-01" }, now);
+  assert.ok(long.to.getTime() - long.from.getTime() <= 731 * DAY);
+  const back = parseFilters(Object.fromEntries(new URLSearchParams(filterQuery(f))), now);
+  assert.equal(back.from.toISOString(), f.from.toISOString());
+  assert.equal(back.to.toISOString(), f.to.toISOString());
+});
+
+test("CSV: quoting, and no spreadsheet formulas from learner names", () => {
+  assert.equal(csvCell('Okafor, "Ada"'), '"Okafor, ""Ada"""');
+  assert.equal(csvCell("=HYPERLINK(\"http://x\")"), "\"'=HYPERLINK(\"\"http://x\"\")\"");
+  assert.equal(csvCell("+234 80"), "'+234 80");
+  assert.equal(csvCell("@me"), "'@me");
+  assert.equal(csvCell(-12), "-12", "negative numbers stay numbers");
+  assert.equal(csvCell(null), "");
+  assert.equal(toCsv(["a", "b"], [[1, "x\ny"]]), 'a,b\r\n1,"x\ny"\r\n');
+});
+
+test("durations read naturally", () => {
+  assert.equal(fmtDuration(0), "—");
+  assert.equal(fmtDuration(30), "under a minute");
+  assert.equal(fmtDuration(45 * 60), "45 min");
+  assert.equal(fmtDuration(3600 * 38 + 38 * 60), "38 h 38 min");
+  assert.equal(fmtDuration(7200), "2 h");
+});
