@@ -62,7 +62,7 @@ export default async function AdminHome({ params }: { params: Promise<{ school: 
 
   return (
     <>
-      <PageTitle title="Overview" subtitle={`Welcome, ${user.firstName}.`} actions={<LinkButton href={p("/courses")}>Manage courses</LinkButton>} />
+      <PageTitle title="Overview" subtitle={`Welcome, ${user.firstName}.`} actions={<div className="flex gap-2"><LinkButton variant="outline" href={p("/reports")}>View reports</LinkButton><LinkButton href={p("/courses")}>Manage courses</LinkButton></div>} />
       <div className="grid grid-cols-[repeat(auto-fit,minmax(200px,1fr))] gap-4">
         {stats.map(([label, n, href]) => (
           <Link key={label} href={href}>

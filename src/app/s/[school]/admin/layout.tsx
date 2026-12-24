@@ -19,6 +19,7 @@ export default async function AdminLayout({ children, params }: { children: Reac
         <p className="mx-2 mt-1 mb-4 text-xs text-muted">{ROLE_LABEL[role]}</p>
         <NavLink exact href={p()}>Overview</NavLink>
         <NavLink href={p("/courses")}>Courses</NavLink>
+        <NavLink href={p("/reports")}>Reports</NavLink>
         {admin && <NavLink href={p("/bundles")}>Bundles</NavLink>}
         {admin && <NavLink href={p("/codes")}>Access codes</NavLink>}
         {admin && <NavLink href={p("/students")}>Students</NavLink>}
