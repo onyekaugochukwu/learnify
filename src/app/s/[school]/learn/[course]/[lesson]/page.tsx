@@ -19,10 +19,13 @@ import { renderMarkdown } from "@/lib/markdown";
 import { fileUrl } from "@/lib/storage";
 import { isStaffRole, loadVisibleSchool, schoolPath } from "@/lib/tenancy";
 import { embedUrl } from "@/lib/video";
+import { TutorPanel } from "@/components/tutor-panel";
+import { chatHistory, tutorStatus } from "@/lib/ai/tutor";
+import { toView } from "@/lib/ai/tutor-view";
 import type { Lesson } from "@/db/schema";
 
 type Params = { school: string; course: string; lesson: string };
-type Search = { tab?: string; attempt?: string; error?: string; retake?: string };
+type Search = { tab?: string; attempt?: string; error?: string; retake?: string; tutor?: string };
 
 export default async function LessonPage({ params, searchParams }: { params: Promise<Params>; searchParams: Promise<Search> }) {
   const { school: slug, course: cslug, lesson: lessonId } = await params;
@@ -49,6 +52,8 @@ export default async function LessonPage({ params, searchParams }: { params: Pro
   const canParticipate = !!user && (staff || state === "active");
   const done = user ? await completedLessonIds(user.id, flat.map((l) => l.id)) : new Set<string>();
   const pctDone = flat.length ? Math.round((done.size / flat.length) * 100) : 0;
+  const tutor = user && canParticipate ? await tutorStatus(school.id, user.id) : null;
+  const tutorHistory = tutor?.enabled ? (await chatHistory(user!.id, course.id)).map((m) => toView(m, slug, cslug)) : [];
   const p = (x = "") => schoolPath(slug, x);
   const lessonHref = (id: string, q = "") => p(`/learn/${cslug}/${id}${q}`);
 
@@ -68,6 +73,17 @@ export default async function LessonPage({ params, searchParams }: { params: Pro
           )}
           {enrollment && state === "active" && (
             <Badge tone={daysLeft(enrollment.expiresAt) <= 5 ? "amber" : "green"}>{daysLeft(enrollment.expiresAt)} days of access left</Badge>
+          )}
+          {tutor?.enabled && (
+            <TutorPanel
+              courseId={course.id}
+              lessonId={lesson.id}
+              name={tutor.name}
+              initial={tutorHistory}
+              remaining={tutor.remaining}
+              dailyLimit={tutor.dailyLimit}
+              startOpen={sp.tutor === "1"}
+            />
           )}
           {staff && <LinkButton href={p(`/admin/courses/${course.id}`)} variant="outline" size="sm">Edit course</LinkButton>}
         </div>

@@ -48,6 +48,12 @@ Schools sell access however they like (bank transfer, cash, POS). Then they hand
   - A source can be marked **staff only**: it's used for drafted replies but never quoted to students.
   - Admins can share a source with every course in the school.
   - A search box shows exactly which passages the AI would read for a question.
+- **AI tutor** (turned on per school under AI settings):
+  - A private chat in every lesson for students with active access. It answers from that course's knowledge base, with numbered sources linking to the lesson, the PDF page or the web page, and writes maths with KaTeX.
+  - Every answer is labelled as an unchecked AI answer.
+  - **Ask my instructor** sends the question and the AI's answer to the instructor's **Tutor questions** queue. Their reply appears in the student's chat and is emailed.
+  - Limits: answers per student per day, an optional school-wide daily cap to control the bill, and optional web search with its own per-student cap.
+  - Staff can read every tutor chat, and students are told so.
 
 ## Architecture
 

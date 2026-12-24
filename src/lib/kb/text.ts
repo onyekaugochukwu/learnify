@@ -170,3 +170,12 @@ export function htmlToText(html: string) {
     .trim();
   return { title, text };
 }
+
+/** "Formulas › Lookups, page 3" / "Lecture 2 @ 14:05": used in citations and prompts. */
+export function citationLabel(p: { title: string; sourceType: string; sourceUrl: string | null; meta: { page?: number; start?: number } }) {
+  const where = [p.title];
+  if (p.meta.page) where.push(`page ${p.meta.page}`);
+  if (p.meta.start !== undefined) where.push(`@ ${formatTimestamp(p.meta.start)}`);
+  if (p.sourceUrl && p.sourceType === "url") where.push(p.sourceUrl);
+  return where.join(" · ");
+}

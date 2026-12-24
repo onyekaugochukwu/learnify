@@ -9,6 +9,11 @@ import { aiSummaries } from "@/lib/ai/providers";
 import { embeddingProgress, kbState } from "@/lib/kb";
 import { relative } from "@/lib/format";
 import { ADMIN_ROLES, requireSchoolRole } from "@/lib/tenancy";
+import { TutorSettingsForm } from "@/components/tutor-settings-form";
+import { getTutorSettings } from "@/lib/ai/tutor";
+import { db } from "@/db";
+import { aiUsage } from "@/db/schema";
+import { and, count, eq, gt, sum } from "drizzle-orm";
 
 export const metadata = { title: "AI settings" };
 
@@ -20,6 +25,16 @@ export default async function AiSettingsPage({ params }: { params: Promise<{ sch
   const status = kbState.status.get(school.id);
   const builtin = s.embedding?.provider === "builtin" ? builtinStatus() : null;
   const pct = progress.total ? Math.round((progress.done / progress.total) * 100) : 100;
+  const tutor = await getTutorSettings(school.id);
+  const since = (days: number) => new Date(Date.now() - days * 86_400_000);
+  const usage = async (days: number) =>
+    (
+      await db
+        .select({ answers: count(), tin: sum(aiUsage.tokensIn), tout: sum(aiUsage.tokensOut) })
+        .from(aiUsage)
+        .where(and(eq(aiUsage.schoolId, school.id), eq(aiUsage.kind, "tutor"), gt(aiUsage.createdAt, since(days))))
+    )[0];
+  const [day, month] = await Promise.all([usage(1), usage(30)]);
 
   return (
     <>
@@ -36,6 +51,17 @@ export default async function AiSettingsPage({ params }: { params: Promise<{ sch
         <h2 className="text-lg font-semibold">Chat model</h2>
         <p className="mt-1 mb-4 text-sm text-muted">Writes tutor answers and drafted replies. Any OpenAI-compatible service works, plus Anthropic&apos;s Claude.</p>
         <ProviderForm action={saveAiProviderAction} school={slug} kind="chat" presets={CHAT_PRESETS} summary={s.chat} />
+      </Card>
+
+      <Card className="p-6">
+        <h2 className="text-lg font-semibold">AI tutor</h2>
+        <p className="mt-1 mb-4 text-sm text-muted">A private chat in every lesson that answers from the course&apos;s knowledge base, with sources.</p>
+        <TutorSettingsForm school={slug} settings={tutor} hasChat={!!s.chat} />
+        <p className="mt-5 border-t border-line-soft pt-4 text-sm text-muted">
+          Usage: <strong className="text-ink">{Number(day.answers)}</strong> answers in the last 24 hours ·{" "}
+          <strong className="text-ink">{Number(month.answers)}</strong> in 30 days, about{" "}
+          {Math.round((Number(month.tin ?? 0) + Number(month.tout ?? 0)) / 1000).toLocaleString()}k tokens.
+        </p>
       </Card>
 
       <Card className="p-6">
