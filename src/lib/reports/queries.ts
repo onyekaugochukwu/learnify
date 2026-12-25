@@ -230,13 +230,14 @@ export async function courseTable(s: Scope): Promise<CourseRow[]> {
   }));
 }
 
-export type RiskRow = { userId: string; name: string; email: string; courseId: string; course: string; progress: number; expiresAt: Date; lastActive: Date | null; reason: "ending" | "inactive" };
+export type RiskRow = { userId: string; name: string; email: string; courseId: string; course: string; progress: number; expiresAt: Date; lastActive: Date | null; reason: "ending" | "inactive"; lastNudgedAt: Date | null };
 
 /** Learners with access who may not finish: access ends within a week with under 80% done, or nothing done for a week. */
 export async function atRisk(s: Scope, limit = 500): Promise<RiskRow[]> {
   const list = await rows<Record<string, unknown>>(sql`with ${progressCte(s)}
     select p.user_id, u.first_name || ' ' || u.last_name as name, u.email, c.id as course_id, c.title as course, p.progress, p.expires_at, p.last_active,
-      case when p.expires_at < now() + interval '7 days' and p.progress < 0.8 then 'ending' else 'inactive' end as reason
+      case when p.expires_at < now() + interval '7 days' and p.progress < 0.8 then 'ending' else 'inactive' end as reason,
+      (select max(n.sent_at) from nudges n where n.user_id = p.user_id and n.course_id = p.course_id) as last_nudged
     from prog p join users u on u.id = p.user_id join courses c on c.id = p.course_id
     where p.active and p.progress < 1 and (
       (p.expires_at < now() + interval '7 days' and p.progress < 0.8) or coalesce(p.last_active, p.starts_at) < now() - interval '7 days')
@@ -252,6 +253,7 @@ export async function atRisk(s: Scope, limit = 500): Promise<RiskRow[]> {
     expiresAt: new Date(String(r.expires_at)),
     lastActive: r.last_active ? new Date(String(r.last_active)) : null,
     reason: r.reason === "ending" ? "ending" : "inactive",
+    lastNudgedAt: r.last_nudged ? new Date(String(r.last_nudged)) : null,
   }));
 }
 

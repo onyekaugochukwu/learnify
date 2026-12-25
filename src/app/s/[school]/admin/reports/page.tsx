@@ -3,9 +3,9 @@ import { sql } from "drizzle-orm";
 import { db } from "@/db";
 import { ReportChart } from "@/components/reports/chart";
 import { FilterBar } from "@/components/reports/filter-bar";
-import { Badge, Card, PageTitle } from "@/components/ui";
+import { Alert, Badge, Card, LinkButton, PageTitle } from "@/components/ui";
 import { env } from "@/lib/env";
-import { fmtDate, fmtDateTime } from "@/lib/format";
+import { fmtDate, fmtDateTime, relative } from "@/lib/format";
 import { RANGES, filterQuery, fmtDuration, parseFilters, pctText, periodLabel, beforeTracking } from "@/lib/reports/filters";
 import { atRisk, batchTable, courseTable, liveSessions, series, summary } from "@/lib/reports/queries";
 import { reportScope } from "@/lib/reports/scope";
@@ -23,19 +23,22 @@ function Tile({ value, label, note, testId }: { value: string | number; label: s
   );
 }
 
-function Section({ title, description, csv, children, testId }: { title: string; description?: string; csv?: string; children: React.ReactNode; testId?: string }) {
+function Section({ title, description, csv, children, testId, id, actions }: { title: string; description?: string; csv?: string; children: React.ReactNode; testId?: string; id?: string; actions?: React.ReactNode }) {
   return (
-    <section className="flex flex-col gap-3" data-testid={testId}>
+    <section className="flex scroll-mt-20 flex-col gap-3" data-testid={testId} id={id}>
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h2 className="text-lg font-semibold">{title}</h2>
           {description && <p className="text-[13px] text-muted">{description}</p>}
         </div>
+        <div className="flex flex-wrap items-center gap-4">
+        {actions}
         {csv && (
           <a href={csv} className="text-sm font-semibold text-[var(--accent)] underline-offset-2 hover:underline" download>
             Download CSV
           </a>
         )}
+        </div>
       </div>
       {children}
     </section>
@@ -50,7 +53,8 @@ export default async function ReportsPage({ params, searchParams }: { params: Pr
   const { school: slug } = await params;
   const { school, user, role } = await requireSchoolRole(slug);
   const admin = isAdminRole(role);
-  const { scope, courses, batches } = await reportScope(school.id, user, role, parseFilters(await searchParams));
+  const sp = await searchParams;
+  const { scope, courses, batches } = await reportScope(school.id, user, role, parseFilters(sp));
   const p = (x = "") => schoolPath(slug, `/admin${x}`);
   const csv = (report: string) => `${p("/reports/export")}?${filterQuery(scope, { report })}`;
 
@@ -184,7 +188,22 @@ export default async function ReportsPage({ params, searchParams }: { params: Pr
         description="Access ends within 7 days with under 80% done, or nothing opened or completed for 7 days. Worth a message."
         csv={csv("at-risk")}
         testId="report-risk"
+        id="learners-at-risk"
+        actions={sum.atRisk > 0 && <LinkButton href={`${p("/reports/nudge")}?${filterQuery(scope, { all: "1" })}`} size="sm" data-testid="nudge-all">Nudge all {sum.atRisk}</LinkButton>}
       >
+        {sp.ok === "nudged" && (
+          <Alert tone="ok">
+            {[
+              `Sent ${Number(sp.sent ?? 0)} ${Number(sp.sent ?? 0) === 1 ? "nudge" : "nudges"}.`,
+              sp.recent && `${sp.recent} skipped: nudged in the last 3 days.`,
+              sp.optedOut && `${sp.optedOut} skipped: turned these emails off.`,
+              sp.overLimit && `${sp.overLimit} not sent: today’s limit was reached.`,
+              sp.failed && `${sp.failed} couldn’t be sent. Check the email settings.`,
+            ]
+              .filter(Boolean)
+              .join(" ")}
+          </Alert>
+        )}
         <Card className="overflow-x-auto">
           <table className="w-full min-w-[680px] border-collapse text-sm">
             <thead>
@@ -195,6 +214,7 @@ export default async function ReportsPage({ params, searchParams }: { params: Pr
                 <th scope="col" className={th}>Access ends</th>
                 <th scope="col" className={th}>Last active</th>
                 <th scope="col" className={th}>Why</th>
+                <th scope="col" className={th}><span className="sr-only">Actions</span></th>
               </tr>
             </thead>
             <tbody>
@@ -208,12 +228,18 @@ export default async function ReportsPage({ params, searchParams }: { params: Pr
                   <td className={num}>{Math.round(r.progress * 100)}%</td>
                   <td className={td}>{fmtDate(r.expiresAt)}</td>
                   <td className={td}>{r.lastActive ? fmtDate(r.lastActive) : "Never"}</td>
-                  <td className={td}>{r.reason === "ending" ? <Badge tone="amber">Access ending</Badge> : <Badge tone="grey">Inactive 7+ days</Badge>}</td>
+                  <td className={td}>
+                    {r.reason === "ending" ? <Badge tone="amber">Access ending</Badge> : <Badge tone="grey">Inactive 7+ days</Badge>}
+                    {r.lastNudgedAt && <span className="mt-1 block text-xs text-muted">Nudged {relative(r.lastNudgedAt)}</span>}
+                  </td>
+                  <td className={`${td} text-right`}>
+                    <Link href={`${p("/reports/nudge")}?${filterQuery(scope, { to: `${r.userId}:${r.courseId}` })}`} className="text-sm font-semibold text-[var(--accent)] hover:underline" aria-label={`Nudge ${r.name} about ${r.course}`}>Nudge</Link>
+                  </td>
                 </tr>
               ))}
               {!risk.length && (
                 <tr>
-                  <td className={`${td} text-muted`} colSpan={6}>Nobody looks at risk right now.</td>
+                  <td className={`${td} text-muted`} colSpan={7}>Nobody looks at risk right now.</td>
                 </tr>
               )}
             </tbody>

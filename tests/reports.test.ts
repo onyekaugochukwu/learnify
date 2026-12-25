@@ -47,6 +47,8 @@ test("durations read naturally", () => {
   assert.equal(fmtDuration(45 * 60), "45 min");
   assert.equal(fmtDuration(3600 * 38 + 38 * 60), "38 h 38 min");
   assert.equal(fmtDuration(7200), "2 h");
+  assert.equal(fmtDuration(7199), "2 h", "never '1 h 60 min'");
+  assert.equal(fmtDuration(3600 + 59 * 60 + 40), "2 h");
 });
 
 test("insights: the biggest drop needs a real fall and enough learners; frequent words skip filler", async () => {

@@ -80,12 +80,13 @@ services:
           --denied-peer-ip=192.168.0.0-192.168.255.255 --denied-peer-ip=::1 \
           --denied-peer-ip=fc00::-fdff:ffff:ffff:ffff:ffff:ffff:ffff:ffff
 
-  # Hourly jobs: "your access ends soon" emails, and knowledge-base embeddings that couldn't run straight away.
+  # Hourly jobs: "your access ends soon" emails, knowledge-base embeddings that couldn't run straight away,
+  # and the weekly staff summary (it only sends at DIGEST_DAY / DIGEST_HOUR, once a week per person).
   maintenance:
     image: curlimages/curl:8.11.1
     restart: unless-stopped
     env_file: .env
-    entrypoint: ["sh", "-c", "while true; do sleep 3600; for job in reminders embeddings; do curl -fsS -X POST -H \"Authorization: Bearer $$CRON_SECRET\" http://app:3000/api/cron/$$job || true; done; done"]
+    entrypoint: ["sh", "-c", "while true; do sleep 3600; for job in reminders embeddings digest; do curl -fsS -X POST -H \"Authorization: Bearer $$CRON_SECRET\" http://app:3000/api/cron/$$job || true; done; done"]
     depends_on:
       - app
 

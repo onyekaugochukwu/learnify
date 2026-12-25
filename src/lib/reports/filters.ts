@@ -75,8 +75,10 @@ export function toCsv(header: string[], rows: unknown[][]): string {
 export function fmtDuration(seconds: number | null | undefined): string {
   const s = Math.max(0, Math.round(Number(seconds) || 0));
   if (s < 60) return s ? "under a minute" : "—";
-  const h = Math.floor(s / 3600);
-  const m = Math.round((s % 3600) / 60);
+  // Round to whole minutes first, so 1 h 59.6 min reads "2 h", never "1 h 60 min".
+  const total = Math.round(s / 60);
+  const h = Math.floor(total / 60);
+  const m = total % 60;
   return h ? `${h} h${m ? ` ${m} min` : ""}` : `${m} min`;
 }
 
