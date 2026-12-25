@@ -4,7 +4,7 @@ import { reviewSchoolAction } from "@/actions/school";
 import { db } from "@/db";
 import { courses, memberships, schools, users } from "@/db/schema";
 import { ConfirmButton, SubmitButton } from "@/components/form";
-import { Badge, Card, Empty, SchoolMark, btn, cx, inputCls } from "@/components/ui";
+import { Alert, Badge, Card, Empty, SchoolMark, btn, cx, inputCls } from "@/components/ui";
 import { displayName, requireSuperAdmin } from "@/lib/auth";
 import { fmtDate, relative } from "@/lib/format";
 import { fileUrl } from "@/lib/storage";
@@ -13,6 +13,9 @@ import { ReportChart } from "@/components/reports/chart";
 import { FilterBar } from "@/components/reports/filter-bar";
 import { RANGES, parseFilters, periodLabel } from "@/lib/reports/filters";
 import { platformReport } from "@/lib/reports/platform";
+import { backupIsStale, backupStatus } from "@/lib/system-status";
+import { alertsConfigured } from "@/lib/alerts";
+import { testAlertAction } from "@/actions/system";
 
 export const metadata = { title: "Platform admin" };
 
@@ -23,10 +26,10 @@ const TABS = [
   ["REJECTED", "Rejected"],
 ] as const;
 
-export default async function PlatformPage({ searchParams }: { searchParams: Promise<{ tab?: string; q?: string; range?: string; from?: string; to?: string }> }) {
+export default async function PlatformPage({ searchParams }: { searchParams: Promise<{ tab?: string; q?: string; range?: string; from?: string; to?: string; alert?: string; webhook?: string; email?: string }> }) {
   await requireSuperAdmin();
   const sp = await searchParams;
-  const tab = (TABS.find(([t]) => t === sp.tab)?.[0] ?? (sp.tab === "users" || sp.tab === "insights" ? sp.tab : "PENDING")) as (typeof TABS)[number][0] | "users" | "insights";
+  const tab = (TABS.find(([t]) => t === sp.tab)?.[0] ?? (sp.tab === "users" || sp.tab === "insights" || sp.tab === "system" ? sp.tab : "PENDING")) as (typeof TABS)[number][0] | "users" | "insights" | "system";
   const counts = await db.select({ status: schools.status, n: count() }).from(schools).groupBy(schools.status);
   const n = (s: string) => Number(counts.find((c) => c.status === s)?.n ?? 0);
 
@@ -43,9 +46,10 @@ export default async function PlatformPage({ searchParams }: { searchParams: Pro
           </Link>
         ))}
         <Link role="tab" aria-selected={tab === "insights"} href="/platform?tab=insights" className={cx("px-3.5 py-2.5 text-sm", tab === "insights" ? "border-b-2 border-brand font-semibold" : "text-muted")}>Insights</Link>
+        <Link role="tab" aria-selected={tab === "system"} href="/platform?tab=system" className={cx("px-3.5 py-2.5 text-sm", tab === "system" ? "border-b-2 border-brand font-semibold" : "text-muted")}>System</Link>
         <Link role="tab" aria-selected={tab === "users"} href="/platform?tab=users" className={cx("px-3.5 py-2.5 text-sm", tab === "users" ? "border-b-2 border-brand font-semibold" : "text-muted")}>Users</Link>
       </div>
-      {tab === "users" ? <Users q={sp.q} /> : tab === "insights" ? <PlatformInsights sp={sp} /> : <SchoolList status={tab} />}
+      {tab === "users" ? <Users q={sp.q} /> : tab === "insights" ? <PlatformInsights sp={sp} /> : tab === "system" ? <SystemStatus sp={sp} /> : <SchoolList status={tab} />}
     </main>
   );
 }
@@ -205,6 +209,47 @@ async function PlatformInsights({ sp }: { sp: Record<string, string | undefined>
           </tbody>
         </table>
       </Card>
+    </div>
+  );
+}
+
+async function SystemStatus({ sp }: { sp: Record<string, string | undefined> }) {
+  const { backup, verify } = await backupStatus();
+  const smtp = !!(process.env.SMTP_URL || process.env.SMTP_HOST);
+  const row = (label: string, ok: boolean | null, text: React.ReactNode, testId?: string) => (
+    <div className="flex flex-wrap items-start gap-x-4 gap-y-1 border-b border-line-soft py-3.5 last:border-0" data-testid={testId}>
+      <span className="w-48 shrink-0 font-semibold">{label}</span>
+      <span className="flex min-w-0 grow items-start gap-2 text-[15px]">
+        <span aria-hidden="true" className={cx("mt-1.5 h-2.5 w-2.5 shrink-0 rounded-full", ok === null ? "bg-[#B9B6AC]" : ok ? "bg-[#2F7A4F]" : "bg-danger")} />
+        <span>{text}</span>
+      </span>
+    </div>
+  );
+  const when = (at: string) => `${relative(new Date(at))} (${fmtDate(new Date(at))})`;
+  return (
+    <div className="flex flex-col gap-5" data-testid="system">
+      {sp.alert === "sent" && <Alert tone="ok">Test alert sent{sp.webhook === "1" ? " to the webhook" : ""}{sp.webhook === "1" && sp.email === "1" ? " and" : ""}{sp.email === "1" ? " by email" : ""}. Check it arrived.</Alert>}
+      {sp.alert === "failed" && <Alert tone="error">The test alert couldn’t be delivered. Check ALERT_WEBHOOK_URL / ALERT_EMAIL and the email settings, and the app log.</Alert>}
+      {sp.alert === "none" && <Alert tone="warn">No alert channel is set. Add ALERT_WEBHOOK_URL and/or ALERT_EMAIL to .env and restart.</Alert>}
+      <Card className="px-5 py-1">
+        {row(
+          "Last backup",
+          backup ? backup.ok && !backupIsStale(backup) : false,
+          backup ? <>{backup.ok ? "Saved" : "Failed"} {when(backup.at)}: {backup.detail}{backup.ok && backupIsStale(backup) && <strong className="block text-danger">Over 36 hours old: is the backup service running?</strong>}</> : "No backup found yet. Start it with: docker compose up -d backup",
+          "system-backup",
+        )}
+        {row("Last restore test", verify ? verify.ok : null, verify ? <>{verify.ok ? "Passed" : "Failed"} {when(verify.at)}: {verify.detail}</> : "Runs every Sunday after the backup. To run one now: docker compose exec backup sh /ops/backup.sh verify")}
+        {row(
+          "Error alerts",
+          alertsConfigured(),
+          alertsConfigured() ? <>Going to {[process.env.ALERT_WEBHOOK_URL && "a webhook", process.env.ALERT_EMAIL && process.env.ALERT_EMAIL].filter(Boolean).join(" and ")}</> : "Not set: errors only go to the app log. Set ALERT_WEBHOOK_URL and/or ALERT_EMAIL.",
+        )}
+        {row("Email", smtp, smtp ? "SMTP is set up" : "No SMTP settings: emails are only written to the app log")}
+      </Card>
+      <form action={testAlertAction}>
+        <SubmitButton variant="outline">Send a test alert</SubmitButton>
+      </form>
+      <p className="text-[13px] text-muted">The staging checklist (docs/STAGING-CHECKLIST.md) walks through every check worth doing before real schools join.</p>
     </div>
   );
 }

@@ -231,6 +231,48 @@ Learnify records a little learner activity so schools can see who is keeping up:
 
 Staff activity isn't recorded. Everything is deleted with the learner's account. Mention it in your school's privacy notice.
 
+## Backups
+
+The `backup` service (started with the rest) saves:
+- **Every night** at `BACKUP_HOUR` (default 2am in `APP_TIMEZONE`):
+  - a compressed database dump to `./backups/db/`;
+  - the uploaded files to `./backups/uploads/`;
+  - both kept for `BACKUP_KEEP_DAYS` (default 14).
+- **Every Sunday:** it restores the newest dump into a scratch database and checks it. A backup you've never restored isn't a backup.
+
+**Platform admin → System** shows the last backup and the last restore test. Failures go to `ALERT_WEBHOOK_URL`.
+
+**Off-site copy (recommended):** a server can be lost with its disk. Set `RCLONE_REMOTE` (for example `backups:my-bucket/learnify`) and the matching `RCLONE_CONFIG_BACKUPS_*` settings for S3, Backblaze B2, Cloudflare R2, Google Drive and others (see `.env.example`). Then run `docker compose --profile offsite up -d`. It copies `./backups` every 6 hours.
+
+**Run one now:** `docker compose exec backup sh /ops/backup.sh run` (and `… verify` to test it).
+
+**Restoring:**
+1. `docker compose stop app realtime maintenance`
+2. `docker compose exec backup sh /ops/backup.sh restore /backups/db/learnify-YYYYMMDD-HHMM.dump` (it asks you to type RESTORE).
+3. For uploaded files: `docker compose run --rm -v learnify_uploads:/restore alpine tar -xzf /backups/uploads/uploads-YYYYMMDD-HHMM.tar.gz -C /restore` (with `./backups` mounted, or copy the file in).
+4. `docker compose up -d`
+
+Practise this on staging (docs/STAGING-CHECKLIST.md) before you need it.
+
+## Error alerts
+
+Set either or both in `.env`:
+- `ALERT_WEBHOOK_URL`: a Slack, Discord or Microsoft Teams incoming webhook, or anything that accepts JSON.
+- `ALERT_EMAIL`: an address to email.
+
+You're then told about:
+- server errors in the app (where, the error, and an error ID to find in the log, never form data or cookies);
+- crashes in the realtime service;
+- failed hourly jobs, backups, restore tests and off-site copies.
+
+The same error is sent at most every 15 minutes, and at most 20 alerts go out an hour. Check it with **Platform admin → System → Send a test alert**.
+
+Alerts can't tell you the whole server is down, so also point an outside uptime check at `/api/health`.
+
+## Before real schools join
+
+Work through **docs/STAGING-CHECKLIST.md** on a staging copy. It covers what automated tests here can't: real email delivery, a real AI key, huddles across mobile networks and the TURN relay, the real code runners, backups and a restore drill, and alerts.
+
 ## How access codes work
 
 1. A school admin opens **Access codes → New batch** and picks a course or bundle, how many codes, uses per code, access days (30) and an optional redeem-by date.

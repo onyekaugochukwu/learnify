@@ -8,3 +8,6 @@ uploads
 tests
 *.md
 !README.md
+
+# Database and file backups (never commit them)
+/backups
