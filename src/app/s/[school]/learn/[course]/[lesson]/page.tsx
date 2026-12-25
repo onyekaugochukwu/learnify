@@ -25,6 +25,7 @@ import { HuddleDock } from "@/components/huddle-dock";
 import { huddlesEnabled, liveHuddle, realtimeProps } from "@/lib/huddle/server";
 import { CodeAlong } from "@/components/pair/code-along";
 import { ActivityBeacon } from "@/components/activity-beacon";
+import { CourseOutline } from "@/components/course-outline";
 import { recordLessonView } from "@/lib/activity";
 import { after } from "next/server";
 import { CopyCode } from "@/components/pair/copy-code";
@@ -79,7 +80,7 @@ export default async function LessonPage({ params, searchParams }: { params: Pro
   return (
     <div className="min-h-screen">
       <header className="border-b border-line bg-white">
-        <div className="flex flex-wrap items-center gap-4 px-6 py-3.5">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2.5 px-4 py-3 sm:px-6 sm:py-3.5">
           <Link href={user ? p("/learn") : p(`/courses/${cslug}`)} className="text-sm font-semibold text-[var(--accent)]">
             ← {user ? "My courses" : "Course page"}
           </Link>
@@ -133,8 +134,8 @@ export default async function LessonPage({ params, searchParams }: { params: Pro
         </div>
       </header>
 
-      <div className="flex min-h-[calc(100vh-4rem)] flex-wrap">
-        <nav aria-label="Course outline" className="max-w-[340px] min-w-[260px] flex-[1_1_300px] border-r border-line bg-white py-5">
+      <div className="flex min-h-[calc(100vh-4rem)] flex-col lg:flex-row">
+        <CourseOutline position={`Lesson ${idx + 1} of ${flat.length} · ${lesson.title}`}>
           {outline.map((m) => (
             <div key={m.id} className="px-5 pb-4">
               <p className="mb-2 text-xs font-semibold tracking-[0.06em] text-muted uppercase">{m.title}</p>
@@ -166,9 +167,9 @@ export default async function LessonPage({ params, searchParams }: { params: Pro
               })}
             </div>
           ))}
-        </nav>
+        </CourseOutline>
 
-        <main className="min-w-0 flex-[999_1_560px] p-7">
+        <main className="min-w-0 flex-[999_1_560px] px-4 py-5 sm:p-7">
           <div className="mx-auto flex max-w-[860px] flex-col gap-6">
             {!canView ? (
               <Locked slug={slug} state={state} expiresAt={enrollment?.expiresAt} signedIn={!!user} lessonPath={lessonHref(lesson.id)} />

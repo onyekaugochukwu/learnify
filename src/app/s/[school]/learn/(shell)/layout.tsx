@@ -4,6 +4,7 @@ import { db } from "@/db";
 import { memberships, schools } from "@/db/schema";
 import { NavLink } from "@/components/nav-link";
 import { SchoolSwitcher } from "@/components/school-switcher";
+import { SideNav } from "@/components/side-nav";
 import { SchoolMark } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
 import { fileUrl } from "@/lib/storage";
@@ -21,25 +22,33 @@ export default async function LearnShell({ children, params }: { children: React
     .orderBy(asc(schools.name));
   const p = (x = "") => schoolPath(slug, x);
   return (
-    <div className="flex min-h-screen flex-wrap">
-      <nav aria-label="Student menu" className="flex max-w-[260px] min-w-[220px] flex-[1_1_240px] flex-col gap-1.5 bg-ink px-4 py-6 text-paper">
-        <Link href={p()} className="flex items-center gap-2.5 px-2 pb-5">
-          <SchoolMark name={school.name} logoUrl={fileUrl(school.logoKey)} size={32} />
-          <span className="font-display font-semibold">{school.name}</span>
-        </Link>
+    <div className="flex min-h-screen flex-col md:flex-row">
+      <SideNav
+        dark
+        label="Student menu"
+        testId="learner-nav"
+        brand={
+          <Link href={p()} className="flex min-w-0 items-center gap-2.5 md:px-2">
+            <SchoolMark name={school.name} logoUrl={fileUrl(school.logoKey)} size={32} />
+            <span className="truncate font-display font-semibold">{school.name}</span>
+          </Link>
+        }
+        footer={
+          <>
+            {isStaffRole(role) && <NavLink dark href={p("/admin")}>Manage school</NavLink>}
+            <NavLink dark href="/dashboard">All my schools</NavLink>
+            <NavLink dark href="/account">Account</NavLink>
+          </>
+        }
+      >
         <SchoolSwitcher current={slug} schools={mine} />
         <NavLink dark exact href={p("/learn")}>My courses</NavLink>
         <NavLink dark href={p("/learn/live")}>Live classes</NavLink>
         <NavLink dark href={p("/learn/results")}>Assignments &amp; grades</NavLink>
         <NavLink dark href={p("/learn/certificates")}>Certificates</NavLink>
         <NavLink dark href={p("/redeem")}>Redeem a code</NavLink>
-        <div className="mt-auto flex flex-col gap-1.5 pt-6">
-          {isStaffRole(role) && <NavLink dark href={p("/admin")}>Manage school</NavLink>}
-          <NavLink dark href="/dashboard">All my schools</NavLink>
-          <NavLink dark href="/account">Account</NavLink>
-        </div>
-      </nav>
-      <main className="min-w-0 flex-[999_1_560px] p-8">
+      </SideNav>
+      <main className="min-w-0 flex-[999_1_560px] px-4 py-5 sm:p-8">
         <div className="mx-auto flex max-w-[1000px] flex-col gap-7">{children}</div>
       </main>
     </div>
