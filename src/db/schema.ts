@@ -85,6 +85,9 @@ export const schools = pgTable("schools", {
   logoKey: text("logo_key"),
   accentColor: text("accent_color").notNull().default("#0E6B5C"),
   contactInfo: text("contact_info"),
+  /** The school's own wording for at-risk nudges (null: Learnify's default). */
+  nudgeSubject: text("nudge_subject"),
+  nudgeBody: text("nudge_body"),
   status: schoolStatus("status").notNull().default("PENDING"),
   reviewNote: text("review_note"),
   reviewedAt: ts("reviewed_at"),
@@ -101,6 +104,10 @@ export const memberships = pgTable(
     createdAt: createdAt(),
     /** Last time this person used this school's learning pages (updated at most every few minutes). */
     lastSeenAt: ts("last_seen_at"),
+    /** Emails this person agreed to from this school: nudges from staff, and the weekly digest (staff). */
+    emailNudges: boolean("email_nudges").notNull().default(true),
+    emailDigest: boolean("email_digest").notNull().default(true),
+    digestSentAt: ts("digest_sent_at"),
   },
   (t) => [uniqueIndex("memberships_school_user_uq").on(t.schoolId, t.userId)],
 );
@@ -696,4 +703,19 @@ export const liveAttendance = pgTable(
     leftAt: ts("left_at"),
   },
   (t) => [index("live_attendance_session_idx").on(t.sessionId), index("live_attendance_course_idx").on(t.courseId, t.joinedAt)],
+);
+
+/** A nudge email staff sent a learner about a course (for "nudged 2 days ago" and not repeating too soon). */
+export const nudges = pgTable(
+  "nudges",
+  {
+    id: id(),
+    schoolId: uuid("school_id").notNull().references(() => schools.id, { onDelete: "cascade" }),
+    courseId: uuid("course_id").notNull().references(() => courses.id, { onDelete: "cascade" }),
+    userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    sentById: uuid("sent_by_id").references(() => users.id, { onDelete: "set null" }),
+    subject: text("subject").notNull(),
+    sentAt: ts("sent_at").notNull().defaultNow(),
+  },
+  (t) => [index("nudges_learner_idx").on(t.userId, t.courseId, t.sentAt), index("nudges_school_idx").on(t.schoolId, t.sentAt)],
 );

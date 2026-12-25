@@ -198,6 +198,19 @@ Each person gets a relay login that lasts 12 hours, made from `TURN_SECRET`, so 
 
 The Students page also shows each learner's last activity and time per course.
 
+**Nudges:**
+- From **Learners at risk** on the Reports page, staff press **Nudge** next to a learner, or **Nudge all**.
+- They edit a short email with placeholders (`{first_name}`, `{course}`, `{progress}`, `{days_left}`, `{ends_on}`, `{school}`, `{link}`) and see a preview for a real learner before sending. Admins can save the wording as the school's default.
+- Replies go to the member of staff who sent it.
+- A learner nudged about a course in the last 3 days is skipped. Each member of staff can send up to 500 a day.
+- Every email has a link to stop reminders like it. Learners can also change this under Account.
+
+**Weekly summary** for owners, admins and instructors:
+- Sent every Monday at 07:00 in `APP_TIMEZONE`; set `DIGEST_DAY` (0 = Sunday) and `DIGEST_HOUR` to change it.
+- Covers last week's new learners, renewals, activity, lessons, certificates and quiz average, then what's waiting (grading, tutor questions, drafted replies, access ending) and the learners at risk.
+- Instructors see only their own courses. It's skipped when there's nothing to report.
+- Anyone can stop it from the email or from Account.
+
 ## Learner activity (for reports)
 
 Learnify records a little learner activity so schools can see who is keeping up:
