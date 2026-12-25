@@ -9,6 +9,7 @@ import { Pool } from "pg";
 import { Server } from "socket.io";
 import * as schema from "../src/db/schema";
 import { verifyRealtimeToken } from "../src/lib/realtime/token";
+import { alertNow } from "../src/lib/alerts-core";
 import { closeStaleHuddles, registerHuddleEvents } from "./huddles";
 import { closeStaleCodeAlongs, registerPairEvents } from "./pair";
 
@@ -57,5 +58,11 @@ main().catch((e) => {
   console.error("[realtime]", e);
   process.exit(1);
 });
+
+// Tell the operator about crashes (ALERT_WEBHOOK_URL); Docker restarts the service.
+process.on("uncaughtException", (e) => {
+  void alertNow({ source: "realtime", title: `crashed: ${e.message}`, detail: e.stack }).finally(() => process.exit(1));
+});
+process.on("unhandledRejection", (e) => void alertNow({ source: "realtime", title: `unhandled error: ${(e as Error)?.message ?? String(e)}`, detail: (e as Error)?.stack }));
 
 for (const sig of ["SIGTERM", "SIGINT"] as const) process.on(sig, () => io.close(() => pool.end().then(() => process.exit(0))));

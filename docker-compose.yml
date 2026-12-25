@@ -27,6 +27,8 @@ services:
     volumes:
       - uploads:/app/uploads
       - models:/app/models
+      # Read-only, so Platform admin → System can show the last backup and restore test.
+      - ./backups:/app/backups:ro
     # Lets a school use a model served on this machine (Ollama) when AI_ALLOW_PRIVATE_URLS=true.
     extra_hosts:
       - "host.docker.internal:host-gateway"
@@ -86,9 +88,51 @@ services:
     image: curlimages/curl:8.11.1
     restart: unless-stopped
     env_file: .env
-    entrypoint: ["sh", "-c", "while true; do sleep 3600; for job in reminders embeddings digest; do curl -fsS -X POST -H \"Authorization: Bearer $$CRON_SECRET\" http://app:3000/api/cron/$$job || true; done; done"]
+    entrypoint: ["sh", "-c", "while true; do sleep 3600; for job in reminders embeddings digest; do curl -fsS -X POST -H \"Authorization: Bearer $$CRON_SECRET\" http://app:3000/api/cron/$$job || { [ -n \"$$ALERT_WEBHOOK_URL\" ] && curl -fsS -X POST -H 'Content-Type: application/json' -d \"{\\\"text\\\":\\\"Learnify: the $$job job failed\\\",\\\"content\\\":\\\"Learnify: the $$job job failed\\\"}\" \"$$ALERT_WEBHOOK_URL\" || true; }; done; done"]
     depends_on:
       - app
+
+  # Nightly backups to ./backups on this server: a database dump and the uploaded files, kept
+  # BACKUP_KEEP_DAYS days; every Sunday the newest dump is restored into a scratch database to prove
+  # it works. Failures go to ALERT_WEBHOOK_URL. See "Backups" in the README for restoring.
+  backup:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      PGHOST: db
+      PGUSER: learnify
+      PGPASSWORD: ${POSTGRES_PASSWORD:-learnify}
+      PGDATABASE: learnify
+      TZ: ${APP_TIMEZONE:-UTC}
+    entrypoint: ["sh", "/ops/backup.sh", "daemon"]
+    volumes:
+      - ./backups:/backups
+      - uploads:/uploads:ro
+      - ./ops:/ops:ro
+    depends_on:
+      db:
+        condition: service_healthy
+
+  # Optional off-site copy of ./backups (a server can be lost with its disk). Uses rclone, so any of
+  # S3, Backblaze B2, Cloudflare R2, Google Drive and more work: set RCLONE_REMOTE and the RCLONE_CONFIG_*
+  # settings in .env (see README), then:  docker compose --profile offsite up -d
+  offsite:
+    image: rclone/rclone:1.68
+    profiles: ["offsite"]
+    restart: unless-stopped
+    env_file: .env
+    entrypoint: ["sh", "-c"]
+    command:
+      - |
+        [ -n "$$RCLONE_REMOTE" ] || { echo "Set RCLONE_REMOTE in .env, e.g. backups:my-bucket/learnify"; exit 1; }
+        while true; do
+          sleep 21600
+          rclone sync /backups "$$RCLONE_REMOTE" --exclude 'last-*' \
+            || wget -q -O /dev/null --header="Content-Type: application/json" --post-data='{"text":"Learnify: copying backups off-site failed","content":"Learnify: copying backups off-site failed"}' "$$ALERT_WEBHOOK_URL" || true
+        done
+    volumes:
+      - ./backups:/backups:ro
 
   # Optional: catches every email locally so you can read it at http://localhost:8025
   # Start with:  docker compose --profile mail up -d   and set SMTP_HOST=mailpit SMTP_PORT=1025 in .env
