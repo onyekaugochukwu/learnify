@@ -7,7 +7,8 @@ import { z } from "zod";
 import { db } from "@/db";
 import { users } from "@/db/schema";
 import type { FormState } from "@/components/form";
-import { createSession, destroyOtherSessions, getCurrentUser, hashPassword, requireUser, verifyPassword } from "@/lib/auth";
+import { createSession, destroyOtherSessions, destroySession, getCurrentUser, hashPassword, requireUser, verifyPassword } from "@/lib/auth";
+import { deleteAccount, deletionBlockers } from "@/lib/account-data";
 import { redeemCode, RedeemError } from "@/lib/codes";
 import { rateLimit } from "@/lib/ratelimit";
 import { deleteObject, saveUpload } from "@/lib/storage";
@@ -77,4 +78,18 @@ export async function redeemAction(_: FormState, fd: FormData): Promise<FormStat
     throw e;
   }
   redirect(dest);
+}
+
+/** Delete the signed-in account, after the password and a typed DELETE. */
+export async function deleteAccountAction(_: FormState, fd: FormData): Promise<FormState> {
+  const user = await requireUser("/account/delete");
+  if (!(await rateLimit(`delete-account:${user.id}`, 5, 3600))) return { error: "Too many attempts. Please wait an hour." };
+  if (String(fd.get("confirm") ?? "").trim() !== "DELETE") return { error: "Type DELETE in capitals to confirm." };
+  const [row] = await db.select({ hash: users.passwordHash }).from(users).where(eq(users.id, user.id));
+  if (!(await verifyPassword(String(fd.get("password") ?? ""), row?.hash ?? null))) return { error: "That password isn’t right." };
+  const blockers = await deletionBlockers(user.id);
+  if (blockers.length) return { error: blockers[0] };
+  await deleteAccount(user.id);
+  await destroySession().catch(() => undefined);
+  redirect("/?deleted=1");
 }
