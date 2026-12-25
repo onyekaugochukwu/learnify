@@ -1,6 +1,7 @@
 import { changePasswordAction, removeSignatureAction, updateProfileAction, uploadSignatureAction } from "@/actions/account";
 import { ActionForm, SubmitButton } from "@/components/form";
-import { Alert, Card, Field } from "@/components/ui";
+import Link from "next/link";
+import { Alert, Card, Field, btn } from "@/components/ui";
 import { asc, eq } from "drizzle-orm";
 import { db } from "@/db";
 import { memberships, schools } from "@/db/schema";
@@ -81,6 +82,14 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
           </div>
         </Card>
       )}
+      <Card className="flex flex-col gap-3 p-6" data-testid="your-data">
+        <h2 className="text-lg font-semibold">Your data</h2>
+        <p className="text-sm text-muted">Download everything Learnify holds about you as a file: your access, progress, quiz answers, assignments, certificates, posts, AI tutor chats and activity.</p>
+        <div className="flex flex-wrap gap-3">
+          <a href="/api/account/export" className={btn("outline", "sm")} download>Download my data</a>
+          <Link href="/account/delete" className={btn("ghost", "sm")}>Delete my account</Link>
+        </div>
+      </Card>
       <Card className="p-6">
         <h2 className="mb-4 text-lg font-semibold">Password</h2>
         <ActionForm action={changePasswordAction} resetOnSuccess className="flex flex-col gap-4">

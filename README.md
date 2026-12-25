@@ -231,6 +231,12 @@ Learnify records a little learner activity so schools can see who is keeping up:
 
 Staff activity isn't recorded. Everything is deleted with the learner's account. Mention it in your school's privacy notice.
 
+## Your data
+
+- **Learners and staff:** **Account → Your data → Download my data** gives a JSON file of everything Learnify holds about them: access, codes redeemed, progress, quiz answers, assignments, certificates, discussion posts, AI tutor chats, reminders received, activity and sign-in sessions. It holds no other person's personal data.
+- **Deleting an account:** **Delete my account** asks for the password and a typed DELETE, then removes the account and everything tied to it, including uploaded assignment files. Certificates stop verifying, so the page suggests downloading data and PDFs first. Other people's replies to their posts stay, moved to the top level, and the school's activity log records only that "a member deleted their account". School owners must hand the school to someone else first, and the last platform admin can't delete themselves.
+- **Schools:** **School settings → Export everything** (owner only) downloads a zip of every record as CSV, with every lesson's text as Markdown. It covers courses, members, codes, access, progress, quiz answers, assignments, certificates, discussions, AI tutor questions, activity, live sessions, nudges, renewals and the activity log. Uploaded files are listed in files.csv. AI keys, sessions and password data are never included. Each export is logged.
+
 ## Backups
 
 The `backup` service (started with the rest) saves:

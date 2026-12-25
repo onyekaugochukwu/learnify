@@ -8,10 +8,16 @@ import { schoolPath } from "@/lib/tenancy";
 
 export const dynamic = "force-dynamic";
 
-export default async function Home() {
+export default async function Home({ searchParams }: { searchParams: Promise<{ deleted?: string }> }) {
+  const { deleted } = await searchParams;
   const list = await db.select().from(schools).where(eq(schools.status, "ACTIVE")).orderBy(asc(schools.name));
   return (
     <main>
+      {deleted === "1" && (
+        <p role="status" className="mx-auto mt-6 max-w-[1180px] rounded-xl border border-[#BFDDD5] bg-brand-soft px-4 py-3 text-sm text-[#0B5A4D]" data-testid="account-deleted">
+          Your account and its data have been deleted. Thanks for learning with us.
+        </p>
+      )}
       <section className="mx-auto flex max-w-[1180px] flex-wrap items-center gap-12 px-6 pt-16 pb-12">
         <div className="min-w-0 flex-[1_1_520px]">
           <p className="mb-3 text-[13px] font-semibold tracking-[0.08em] text-brand uppercase">Online schools</p>
