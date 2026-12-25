@@ -173,6 +173,25 @@ export function HuddleDock({
 
   const count = state.people.length;
   const inCall = !!call && !call.closed;
+  const dockRef = useRef<HTMLElement>(null);
+  // While the dock covers the bottom of a narrow screen, leave room under the page so nothing is hidden.
+  useEffect(() => {
+    const dock = dockRef.current;
+    if (!dock) return;
+    const fit = () => {
+      const narrow = window.innerWidth < 900;
+      document.body.style.paddingBottom = narrow ? `${dock.getBoundingClientRect().height + 24}px` : "";
+    };
+    fit();
+    const ro = new ResizeObserver(fit);
+    ro.observe(dock);
+    window.addEventListener("resize", fit);
+    return () => {
+      ro.disconnect();
+      window.removeEventListener("resize", fit);
+      document.body.style.paddingBottom = "";
+    };
+  }, [inCall, big]);
 
   // Not in the call: a compact control in the header.
   const header = !inCall && (state.live || canLead) && (
@@ -205,6 +224,7 @@ export function HuddleDock({
       )}
       {inCall && call && (
         <section
+          ref={dockRef}
           aria-label="Live huddle"
           data-testid="huddle-dock"
           className={cx(

@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { AdminNav } from "@/components/admin-nav";
+import { SideNav } from "@/components/side-nav";
 import { NavLink } from "@/components/nav-link";
 import { SchoolMark } from "@/components/ui";
 import { fileUrl } from "@/lib/storage";
@@ -12,7 +12,9 @@ export default async function AdminLayout({ children, params }: { children: Reac
   const admin = isAdminRole(role);
   return (
     <div className="flex min-h-screen flex-col md:flex-row">
-      <AdminNav
+      <SideNav
+        label="School admin"
+        testId="admin-nav"
         role={ROLE_LABEL[role]}
         brand={
           <Link href={schoolPath(slug)} className="flex min-w-0 items-center gap-2.5 md:px-2">
@@ -40,7 +42,7 @@ export default async function AdminLayout({ children, params }: { children: Reac
         {admin && <NavLink href={p("/ai")}>AI settings</NavLink>}
         {admin && <NavLink href={p("/settings")}>School settings</NavLink>}
         {admin && <NavLink href={p("/activity")}>Activity log</NavLink>}
-      </AdminNav>
+      </SideNav>
       <main className="min-w-0 flex-[999_1_560px] px-4 py-5 sm:px-8 sm:py-7">
         <div className="mx-auto flex max-w-[1040px] flex-col gap-6">{children}</div>
       </main>
