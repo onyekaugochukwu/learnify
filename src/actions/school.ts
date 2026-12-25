@@ -4,6 +4,7 @@ import { and, eq, ne } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
+import { cleanWhatsapp } from "@/lib/whatsapp";
 import { db } from "@/db";
 import { memberships, schools, users, type Role } from "@/db/schema";
 import type { FormState } from "@/components/form";
@@ -121,10 +122,13 @@ export async function updateSchoolAction(_: FormState, fd: FormData): Promise<Fo
       tagline: z.string().trim().max(140).optional(),
       description: z.string().trim().max(2000).optional(),
       contactInfo: z.string().trim().max(500).optional(),
+      whatsapp: z.string().trim().max(30).optional(),
       accentColor: hex,
     })
     .safeParse(Object.fromEntries(fd));
   if (!parsed.success) return { error: parsed.error.issues[0].message };
+  const whatsapp = parsed.data.whatsapp ? cleanWhatsapp(parsed.data.whatsapp) : null;
+  if (parsed.data.whatsapp && !whatsapp) return { error: "Enter the WhatsApp number with its country code, e.g. 234 803 123 4567." };
   let logoKey = school.logoKey;
   try {
     const up = await saveUpload(fd.get("logo") as File | null, `public/${school.id}/logo`, { maxMb: 2, images: true });
@@ -146,6 +150,7 @@ export async function updateSchoolAction(_: FormState, fd: FormData): Promise<Fo
       tagline: parsed.data.tagline || null,
       description: parsed.data.description || null,
       contactInfo: parsed.data.contactInfo || null,
+      whatsapp,
       logoKey,
     })
     .where(eq(schools.id, school.id));

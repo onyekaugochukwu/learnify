@@ -29,10 +29,10 @@ export async function POST(req: Request) {
       lines: [
         `Hi ${u.firstName},`,
         `Your access to ${c.title} at ${s.name} ends on ${fmtDate(e.expiresAt)}.`,
-        `To keep going, ask ${s.name} for a new access code. Redeeming it before then adds the new days on top, and your progress is always kept.`,
+        `To keep going, renew with ${s.name}. Renewing before then adds the new days on top, and your progress is always kept.`,
         ...(s.contactInfo ? [s.contactInfo] : []),
       ],
-      action: { label: "Continue learning", url: `${env.appUrl}${schoolPath(s.slug, `/learn/${c.slug}`)}` },
+      action: { label: "Renew my access", url: `${env.appUrl}${schoolPath(s.slug, `/renew/${c.slug}`)}` },
     });
     await db.update(enrollments).set({ reminderSentAt: now }).where(eq(enrollments.id, e.id));
   }

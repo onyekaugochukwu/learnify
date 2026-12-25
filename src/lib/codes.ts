@@ -10,6 +10,7 @@ import {
   memberships,
   redemptions,
   schools,
+  renewalRequests,
 } from "@/db/schema";
 import { audit } from "./audit";
 
@@ -146,6 +147,11 @@ export async function redeemCode(userId: string, rawCode: string, schoolId?: str
       .insert(memberships)
       .values({ schoolId: school.id, userId, role: "STUDENT" })
       .onConflictDoNothing();
+    // A renewal request for these courses is settled now.
+    await tx
+      .update(renewalRequests)
+      .set({ status: "DONE", handledAt: new Date(), codeId: sql`coalesce(${renewalRequests.codeId}, ${row.code.id}::uuid)` })
+      .where(and(eq(renewalRequests.userId, userId), eq(renewalRequests.status, "OPEN"), inArray(renewalRequests.courseId, unlocked.map((c) => c.id))));
 
     await audit(
       {

@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { openRenewalCount } from "@/lib/renewals";
 import { and, count, desc, eq, gt, gte, isNull, lte, inArray } from "drizzle-orm";
 import { db } from "@/db";
 import { auditLogs, courses, enrollments, lessons, modules, redemptions, accessCodes, submissions, users } from "@/db/schema";
@@ -54,6 +55,7 @@ export default async function AdminHome({ params }: { params: Promise<{ school: 
       : Promise.resolve([]),
   ]);
 
+  const renewals = admin ? await openRenewalCount(school.id) : 0;
   const stats = [
     ...(admin ? [["Students with active access", active.n, p("/students")], ["Codes redeemed (30 days)", redeemed.n, p("/codes")]] : []),
     ["Courses", courseCount.n, p("/courses")],
@@ -63,6 +65,12 @@ export default async function AdminHome({ params }: { params: Promise<{ school: 
   return (
     <>
       <PageTitle title="Overview" subtitle={`Welcome, ${user.firstName}.`} actions={<div className="flex gap-2"><LinkButton variant="outline" href={p("/reports")}>View reports</LinkButton><LinkButton href={p("/courses")}>Manage courses</LinkButton></div>} />
+      {renewals > 0 && (
+        <Link href={p("/renewals")} className="flex items-center justify-between gap-3 rounded-xl border border-[#BFDDD5] bg-brand-soft px-4 py-3 text-sm font-semibold text-[#0B5A4D]" data-testid="renewals-banner">
+          {renewals} {renewals === 1 ? "learner wants" : "learners want"} to renew. Send a code once they’ve paid.
+          <span className="underline">Open</span>
+        </Link>
+      )}
       <div className="grid grid-cols-[repeat(auto-fit,minmax(200px,1fr))] gap-4">
         {stats.map(([label, n, href]) => (
           <Link key={label} href={href}>

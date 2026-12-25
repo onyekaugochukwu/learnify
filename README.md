@@ -169,6 +169,16 @@ Each person gets a relay login that lasts 12 hours, made from `TURN_SECRET`, so 
 - **What a code-along needs:** the realtime service (see Live huddles above). Set `CODE_ALONGS_ENABLED=false` to hide code-alongs.
 - **Limits in an embedded frame:** pycode and arr can't stop running code cleanly, so **Stop** restarts the language and the variables are lost. R's `readline()` doesn't work in the frame. Python's `input()` works in Chrome and Edge.
 
+## Renewals
+
+Learnify has no payments, so renewing is a conversation with the school, made as short as possible:
+
+1. **Learners** see **Renew my access** on expired courses (on the dashboard and on locked lessons), and **Renew early** when access ends within 5 days. The "access ends soon" email links there too.
+2. The **Renew** page shows the school's price and how to pay (**School settings → How to get or renew a code**). A **WhatsApp** button opens a chat with the school, with a message naming the course and learner already typed (set the number in School settings). **Let them know** emails the school's admins and the course's instructor; replying reaches the learner. Asking again within 12 hours only updates the note.
+3. Admins see **Renewal requests** (with a count in the menu and on Overview). Once paid, **Payment received: send code** creates a one-off code for that course and emails it with a one-tap redeem link. Two admins can't both send one. The new days stack on top of any time left, and progress is kept.
+
+A request also closes by itself when the learner redeems any code for that course.
+
 ## Reports
 
 **Admin → Reports** (owners, admins and instructors; instructors see only their own courses):
