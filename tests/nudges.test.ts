@@ -42,3 +42,14 @@ test("a learner nudged in the last 3 days is skipped", async () => {
   assert.equal(recentlyNudged({ lastNudgedAt: new Date(now - 4 * 86_400_000) }, now), false);
   assert.equal(recentlyNudged({ lastNudgedAt: null }, now), false);
 });
+
+test("WhatsApp links need the full international number", async () => {
+  const { cleanWhatsapp, whatsappLink } = await import("../src/lib/whatsapp");
+  assert.equal(cleanWhatsapp("+234 803 123 4567"), "2348031234567");
+  assert.equal(cleanWhatsapp("(234) 803-123-4567"), "2348031234567");
+  assert.equal(cleanWhatsapp("0803 123 4567"), null, "local format needs the country code");
+  assert.equal(cleanWhatsapp("12345"), null);
+  assert.equal(cleanWhatsapp(""), null);
+  assert.equal(whatsappLink("+2348031234567", 'Renew "Excel" & more'), "https://wa.me/2348031234567?text=Renew%20%22Excel%22%20%26%20more");
+  assert.equal(whatsappLink(null, "x"), null);
+});

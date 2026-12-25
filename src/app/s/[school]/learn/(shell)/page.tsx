@@ -128,15 +128,23 @@ export default async function LearnHome({ params, searchParams }: { params: Prom
                     ? next
                       ? `Next: ${LESSON_TYPE_LABEL[next.type]} · ${next.title}`
                       : "All lessons complete."
-                    : "Your progress is saved. Redeem a new code to pick up where you left off."}
-                  {ending && " Ask the school for a new code to keep going."}
+                    : "Your progress is saved. Renew to pick up where you left off."}
+                  {ending && (
+                    <>
+                      {" "}
+                      <Link href={p(`/renew/${c.slug}`)} className="font-semibold text-[var(--accent)] underline-offset-2 hover:underline">Renew early</Link>: the new days are added on top.
+                    </>
+                  )}
                 </p>
                 {st === "active" ? (
                   <LinkButton href={p(`/learn/${c.slug}/${(next ?? first)?.id ?? ""}`)} variant={ending ? "dark" : "primary"} className="mt-auto">
                     {v === 0 ? "Start" : next ? "Continue" : "Review"}
                   </LinkButton>
                 ) : (
-                  <LinkButton href={p("/redeem")} variant="soft" className="mt-auto">Redeem a code</LinkButton>
+                  <div className="mt-auto flex flex-wrap gap-2">
+                    {st === "expired" && <LinkButton href={p(`/renew/${c.slug}`)} className="grow">Renew my access</LinkButton>}
+                    <LinkButton href={p("/redeem")} variant="soft" className="grow">Redeem a code</LinkButton>
+                  </div>
                 )}
               </Card>
             );

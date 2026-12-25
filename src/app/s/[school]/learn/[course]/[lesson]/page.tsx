@@ -172,7 +172,7 @@ export default async function LessonPage({ params, searchParams }: { params: Pro
         <main className="min-w-0 flex-[999_1_560px] px-4 py-5 sm:p-7">
           <div className="mx-auto flex max-w-[860px] flex-col gap-6">
             {!canView ? (
-              <Locked slug={slug} state={state} expiresAt={enrollment?.expiresAt} signedIn={!!user} lessonPath={lessonHref(lesson.id)} />
+              <Locked slug={slug} courseSlug={cslug} state={state} expiresAt={enrollment?.expiresAt} signedIn={!!user} lessonPath={lessonHref(lesson.id)} />
             ) : (
               <>
                 {lesson.type === "VIDEO" && <VideoBlock lesson={lesson} />}
@@ -257,19 +257,20 @@ function Markdown({ md }: { md: string | null }) {
   return <div className="prose-lesson" dangerouslySetInnerHTML={{ __html: renderMarkdown(md) }} />;
 }
 
-function Locked({ slug, state, expiresAt, signedIn, lessonPath }: { slug: string; state: string; expiresAt?: Date; signedIn: boolean; lessonPath: string }) {
+function Locked({ slug, courseSlug, state, expiresAt, signedIn, lessonPath }: { slug: string; courseSlug: string; state: string; expiresAt?: Date; signedIn: boolean; lessonPath: string }) {
   return (
     <Card className="flex flex-col items-center gap-3 p-12 text-center">
       <p className="font-display text-xl font-semibold">This lesson is locked</p>
       <p className="max-w-md text-[15px] text-muted">
         {state === "expired" && expiresAt
-          ? `Your access ended on ${fmtDate(expiresAt)}. Your progress is saved: redeem a new code to carry on.`
+          ? `Your access ended on ${fmtDate(expiresAt)}. Your progress is saved: renew to carry on where you left off.`
           : state === "revoked"
             ? "Your access to this course was removed by the school. Contact them if you think this is a mistake."
             : "Redeem an access code from the school to unlock this course for 30 days."}
       </p>
-      <div className="mt-2 flex gap-2">
-        <LinkButton href={schoolPath(slug, "/redeem")}>Redeem a code</LinkButton>
+      <div className="mt-2 flex flex-wrap justify-center gap-2">
+        {state === "expired" && <LinkButton href={schoolPath(slug, `/renew/${courseSlug}`)}>Renew my access</LinkButton>}
+        <LinkButton href={schoolPath(slug, "/redeem")} variant={state === "expired" ? "outline" : "primary"}>Redeem a code</LinkButton>
         {!signedIn && <LinkButton href={`/login?next=${encodeURIComponent(lessonPath)}`} variant="outline">Sign in</LinkButton>}
       </div>
     </Card>

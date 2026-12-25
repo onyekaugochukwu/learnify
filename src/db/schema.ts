@@ -86,6 +86,8 @@ export const schools = pgTable("schools", {
   accentColor: text("accent_color").notNull().default("#0E6B5C"),
   contactInfo: text("contact_info"),
   /** The school's own wording for at-risk nudges (null: Learnify's default). */
+  /** WhatsApp number for renewals (digits with country code), shown as a one-tap chat button. */
+  whatsapp: text("whatsapp"),
   nudgeSubject: text("nudge_subject"),
   nudgeBody: text("nudge_body"),
   status: schoolStatus("status").notNull().default("PENDING"),
@@ -718,4 +720,28 @@ export const nudges = pgTable(
     sentAt: ts("sent_at").notNull().defaultNow(),
   },
   (t) => [index("nudges_learner_idx").on(t.userId, t.courseId, t.sentAt), index("nudges_school_idx").on(t.schoolId, t.sentAt)],
+);
+
+/** A learner asking to renew (or extend) access to a course; staff send a code once they're paid. */
+export const renewalRequests = pgTable(
+  "renewal_requests",
+  {
+    id: id(),
+    schoolId: uuid("school_id").notNull().references(() => schools.id, { onDelete: "cascade" }),
+    courseId: uuid("course_id").notNull().references(() => courses.id, { onDelete: "cascade" }),
+    userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    message: text("message"),
+    status: text("status").$type<"OPEN" | "DONE" | "DISMISSED">().notNull().default("OPEN"),
+    createdAt: createdAt(),
+    /** When the learner last pressed "Let the school know" (asking again updates this). */
+    askedAt: ts("asked_at").notNull().defaultNow(),
+    handledById: uuid("handled_by_id").references(() => users.id, { onDelete: "set null" }),
+    handledAt: ts("handled_at"),
+    /** The code sent, when staff sent one from here. */
+    codeId: uuid("code_id").references(() => accessCodes.id, { onDelete: "set null" }),
+  },
+  (t) => [
+    uniqueIndex("renewal_requests_open_uq").on(t.userId, t.courseId).where(sql`status = 'OPEN'`),
+    index("renewal_requests_school_idx").on(t.schoolId, t.status, t.askedAt),
+  ],
 );

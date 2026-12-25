@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { SideNav } from "@/components/side-nav";
+import { openRenewalCount } from "@/lib/renewals";
 import { NavLink } from "@/components/nav-link";
 import { SchoolMark } from "@/components/ui";
 import { fileUrl } from "@/lib/storage";
@@ -10,6 +11,7 @@ export default async function AdminLayout({ children, params }: { children: Reac
   const { school, role } = await requireSchoolRole(slug);
   const p = (x = "") => schoolPath(slug, `/admin${x}`);
   const admin = isAdminRole(role);
+  const renewals = admin ? await openRenewalCount(school.id) : 0;
   return (
     <div className="flex min-h-screen flex-col md:flex-row">
       <SideNav
@@ -34,6 +36,14 @@ export default async function AdminLayout({ children, params }: { children: Reac
         <NavLink href={p("/reports")}>Reports</NavLink>
         {admin && <NavLink href={p("/bundles")}>Bundles</NavLink>}
         {admin && <NavLink href={p("/codes")}>Access codes</NavLink>}
+        {admin && (
+          <NavLink href={p("/renewals")}>
+            <span className="flex w-full items-center justify-between gap-2">
+              Renewal requests
+              {renewals > 0 && <span className="rounded-full bg-[var(--accent)] px-2 py-0.5 text-xs font-semibold text-white" aria-label={`${renewals} waiting`}>{renewals}</span>}
+            </span>
+          </NavLink>
+        )}
         {admin && <NavLink href={p("/students")}>Students</NavLink>}
         <NavLink href={p("/grading")}>Grading</NavLink>
         <NavLink href={p("/review")}>AI review</NavLink>

@@ -57,6 +57,13 @@
       "when": 1798184218352,
       "tag": "0007_nudges_digest",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1798184599844,
+      "tag": "0008_renewals",
+      "breakpoints": true
     }
   ]
 }

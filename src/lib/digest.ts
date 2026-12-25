@@ -40,14 +40,15 @@ export async function sendDigests(opts: { force?: boolean } = {}) {
       continue;
     }
     const ids = sql.join(scope.courseIds.map((id) => sql`${id}::uuid`), sql`, `);
-    const [sum, risk, drafts, questions, ending] = await Promise.all([
+    const [sum, risk, drafts, questions, ending, renewals] = await Promise.all([
       summary(scope),
       atRisk(scope, 5),
       count(sql`select count(*) as n from discussion_drafts where course_id in (${ids}) and status = 'READY'`),
       count(sql`select count(*) as n from tutor_escalations where course_id in (${ids}) and status = 'OPEN'`),
       count(sql`select count(distinct user_id) as n from enrollments where course_id in (${ids}) and status = 'ACTIVE' and expires_at > now() and expires_at < now() + interval '7 days'`),
+      m.role === "INSTRUCTOR" ? Promise.resolve(0) : count(sql`select count(*) as n from renewal_requests where school_id = ${s.id}::uuid and status = 'OPEN'`),
     ]);
-    const nothing = !sum.newLearners && !sum.renewals && !sum.activeLearners && !sum.lessonsCompleted && !sum.certificates && !sum.atRisk && !sum.waitingToGrade && !drafts && !questions;
+    const nothing = !sum.newLearners && !sum.renewals && !sum.activeLearners && !sum.lessonsCompleted && !sum.certificates && !sum.atRisk && !sum.waitingToGrade && !drafts && !questions && !renewals;
     if (nothing) {
       skipped++;
       continue;
@@ -65,6 +66,7 @@ export async function sendDigests(opts: { force?: boolean } = {}) {
         .join("\n"),
     ];
     const waiting = [
+      renewals ? `• ${plural(renewals, "renewal request")}: send a code once they’ve paid` : null,
       sum.waitingToGrade ? `• ${plural(sum.waitingToGrade, "assignment")} to grade` : null,
       questions ? `• ${plural(questions, "tutor question")} sent to staff, waiting for an answer` : null,
       drafts ? `• ${plural(drafts, "AI-drafted reply", "AI-drafted replies")} to review` : null,
